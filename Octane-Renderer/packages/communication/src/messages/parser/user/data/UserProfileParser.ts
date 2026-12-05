@@ -3,6 +3,11 @@ import { HabboGroupEntryData } from '../HabboGroupEntryData';
 
 export class UserProfileParser implements IMessageParser
 {
+    /** Banner, uploads and theme, as the server reports them; all on for an older server. */
+    public static readonly ALL_FEATURES = 7;
+    /** The way the avatar faces in the profile picture when the server does not say. */
+    public static readonly DEFAULT_AVATAR_DIRECTION = 2;
+
     private _id: number;
     private _username: string;
     private _figure: string;
@@ -32,6 +37,16 @@ export class UserProfileParser implements IMessageParser
     private _level: number;
     private _nextLevelStart: number;
     private _isHidden: boolean;
+    private _borderId: number;
+    private _bannerId: number;
+    private _accentId: number;
+    private _bannerImage: string;
+    private _backgroundImage: string;
+    private _backgroundStyle: string;
+    private _features: number;
+    private _avatarDirection: number;
+    private _avatarOffsetX: number;
+    private _avatarOffsetY: number;
 
     public flush(): boolean
     {
@@ -64,6 +79,16 @@ export class UserProfileParser implements IMessageParser
         this._level = 0;
         this._nextLevelStart = 0;
         this._isHidden = false;
+        this._borderId = 0;
+        this._bannerId = 0;
+        this._accentId = 0;
+        this._bannerImage = '';
+        this._backgroundImage = '';
+        this._backgroundStyle = '';
+        this._features = UserProfileParser.ALL_FEATURES;
+        this._avatarDirection = UserProfileParser.DEFAULT_AVATAR_DIRECTION;
+        this._avatarOffsetX = 0;
+        this._avatarOffsetY = 0;
 
         return true;
     }
@@ -139,6 +164,35 @@ export class UserProfileParser implements IMessageParser
         if(!wrapper.bytesAvailable) return true;
 
         this._isHidden = wrapper.readBoolean();
+
+        // Profile window customisation: the infostand border, the banner from the gallery and the
+        // accent colour from the palette. 0 when absent or not chosen.
+        if(!wrapper.bytesAvailable) return true;
+
+        this._borderId = wrapper.readInt();
+        this._bannerId = wrapper.readInt();
+        this._accentId = wrapper.readInt();
+
+        // Uploaded pictures: the file names of the banner and of the window background, '' when none.
+        if(!wrapper.bytesAvailable) return true;
+
+        this._bannerImage = wrapper.readString();
+        this._backgroundImage = wrapper.readString();
+
+        // The owner's own background ("rrggbb;rrggbb;angle;pattern", '' when none), then which profile features
+        // the hotel has on (banner 1, uploads 2, theme 4). A server that sends neither has them all on.
+        if(!wrapper.bytesAvailable) return true;
+
+        this._backgroundStyle = wrapper.readString();
+        this._features = wrapper.readInt();
+
+        // The avatar's pose in the profile picture: the direction it faces (0-7), then how far it is moved in the
+        // box (x, y in pixels). 2, 0, 0 when absent: the look of an older server.
+        if(!wrapper.bytesAvailable) return true;
+
+        this._avatarDirection = wrapper.readInt();
+        this._avatarOffsetX = wrapper.readInt();
+        this._avatarOffsetY = wrapper.readInt();
 
         return true;
     }
@@ -290,5 +344,58 @@ export class UserProfileParser implements IMessageParser
     public get isHidden(): boolean
     {
         return this._isHidden;
+    }
+
+    public get borderId(): number
+    {
+        return this._borderId;
+    }
+
+    public get bannerId(): number
+    {
+        return this._bannerId;
+    }
+
+    public get accentId(): number
+    {
+        return this._accentId;
+    }
+
+    public get bannerImage(): string
+    {
+        return this._bannerImage;
+    }
+
+    public get backgroundImage(): string
+    {
+        return this._backgroundImage;
+    }
+
+    public get backgroundStyle(): string
+    {
+        return this._backgroundStyle;
+    }
+
+    public get features(): number
+    {
+        return this._features;
+    }
+
+    /** The direction the avatar faces in the profile picture, 0-7; 2 when the server does not send it. */
+    public get avatarDirection(): number
+    {
+        return this._avatarDirection;
+    }
+
+    /** How far the avatar is moved right in the profile picture, in pixels; 0 when the server does not send it. */
+    public get avatarOffsetX(): number
+    {
+        return this._avatarOffsetX;
+    }
+
+    /** How far the avatar is moved down in the profile picture, in pixels; 0 when the server does not send it. */
+    public get avatarOffsetY(): number
+    {
+        return this._avatarOffsetY;
     }
 }

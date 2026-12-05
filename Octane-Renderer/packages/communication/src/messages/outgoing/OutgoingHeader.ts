@@ -360,6 +360,9 @@ export class OutgoingHeader
     public static WIRED_ROOM_STATE_ACTION = 3761;
     public static WIRED_ROOM_LOGS_PAGE = 3882;
     public static WIRED_VARIABLE_HOLDERS_PAGE = 975;
+    public static WIRED_PERMANENT_VARIABLES_REQUEST = 2035;
+    public static WIRED_PERMANENT_VARIABLE_SET = 627;
+    public static WIRED_VARIABLE_DELETE_ALL_HOLDERS = 2480;
     // Official AIR variable leaderboard subscription; also the hello on entering a room.
     public static WIRED_LEADERBOARD_SUBSCRIBE = 2833;
     // Official AIR WIRED Link window (client -> server). AIR's connections request is 2300, which is our
@@ -719,6 +722,7 @@ export class OutgoingHeader
     public static HOUSEKEEPING_SET_PERMISSION = 9130;
     public static HOUSEKEEPING_USER_NOTE = 9131;
     public static HOUSEKEEPING_LOCKDOWN = 9132;
+    public static HOUSEKEEPING_REMOVE_PROFILE_IMAGE = 9133;
 
     // Custom features — IDs 9300+ reserved
     public static REQUEST_RARE_VALUES = 9300;
@@ -829,4 +833,9 @@ export class OutgoingHeader
     public static GET_USER_NFT_WARDROBE = 3206;
     public static SAVE_USER_NFT_WARDROBE = 133;
     public static GET_SELECTED_NFT_WARDROBE_OUTFIT = 3810;
+    // Generic plugin channel (ours): a client panel answers its server plugin, 10200-10209.
+    public static PLUGIN_CHANNEL_ACTION = 10201;
+    // Bot dialogues in the bot menu (ours), 10210-10219.
+    public static BOT_DIALOGUE_OPEN = 10211;
+    public static BOT_DIALOGUE_CHOOSE = 10212;
 }

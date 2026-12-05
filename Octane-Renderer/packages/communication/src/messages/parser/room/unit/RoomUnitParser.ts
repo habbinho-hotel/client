@@ -163,6 +163,28 @@ export class RoomUnitParser implements IMessageParser
             i++;
         }
 
+        // Polaris appends the profile picture pose of the users after the last record: a count, then per user its room
+        // index, direction and offsets. Behind every record it can be optional: a server without it ends the packet here
+        // and the users keep the default pose, a renderer without it leaves the block unread.
+        if(!wrapper.bytesAvailable) return true;
+
+        const totalPoses = wrapper.readInt();
+
+        for(let j = 0; j < totalPoses; j++)
+        {
+            const roomIndex = wrapper.readInt();
+            const direction = wrapper.readInt();
+            const offsetX = wrapper.readInt();
+            const offsetY = wrapper.readInt();
+            const user = this._users.find(entry => (entry.roomIndex === roomIndex) && (entry.userType === RoomObjectType.USER));
+
+            if(!user) continue;
+
+            user.avatarDirection = direction;
+            user.avatarOffsetX = offsetX;
+            user.avatarOffsetY = offsetY;
+        }
+
         return true;
     }
 

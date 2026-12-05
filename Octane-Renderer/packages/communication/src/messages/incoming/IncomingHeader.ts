@@ -354,6 +354,8 @@ export class IncomingHeader
     public static WIRED_VARIABLES_FOR_OBJECT = 238;
     public static WIRED_CLICK_USER_RESPONSE = 9460;
     public static WIRED_VARIABLE_HOLDERS_PAGE = 9461;
+    public static WIRED_USER_PERMANENT_VARIABLES_LIST = 2933;
+    public static WIRED_PERMANENT_VARIABLE_RESULT = 2425;
     public static WIRED_VARIABLE_HOLDERS = 9462;
     public static WIRED_OPEN = 1830;
     public static WIRED_REWARD = 178;
@@ -737,6 +739,7 @@ export class IncomingHeader
     public static WIRED_VARIABLE_FX_CONFIGS_REMOVED = 9474;
     public static WIRED_VARIABLE_FX_STATUS = 9475;
     public static WIRED_VARIABLE_FX_STATUS_REMOVED = 9476;
+    public static HOTEL_SETTINGS = 9477;
     // Official AIR variable leaderboard (server -> client): the room's panels and a chunk of rows.
     public static WIRED_LEADERBOARD_SNAPSHOT = 1494;
     public static WIRED_LEADERBOARD_CHUNK = 3979;
@@ -788,4 +791,8 @@ export class IncomingHeader
     // AIR avatar collectibles (avatar editor NFT tab, server -> client), official ids.
     public static USER_NFT_WARDROBE = 2236;
     public static SELECTED_NFT_WARDROBE_OUTFIT = 350;
+    // Generic plugin channel (ours): a server plugin talks to its own client panels, 10200-10209.
+    public static PLUGIN_CHANNEL_MESSAGE = 10200;
+    // Bot dialogues in the bot menu (ours), 10210-10219.
+    public static BOT_DIALOGUE = 10210;
 }

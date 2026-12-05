@@ -87,11 +87,18 @@ export interface IRoomEngine
     changeObjectState(roomId: number, objectId: number, category: number): void;
     processRoomObjectOperation(objectId: number, category: number, operation: string): boolean;
     rotateActiveObjectPreview(positive: boolean): boolean;
+    /** Drops the item being placed or moved where its preview stands; false when there is no valid preview. */
+    commitActiveObjectPlacement(): boolean;
     modifyRoomObjectDataWithMap(objectId: number, category: number, operation: string, data: Map<string, string>): boolean
     modifyRoomObjectData(objectId: number, category: number, colorHex: string, data: string): boolean
     processRoomObjectPlacement(placementSource: string, id: number, category: number, typeId: number, legacyString?: string, stuffData?: IObjectData, state?: number, frameNumber?: number, posture?: string): boolean;
     dispatchMouseEvent(canvasId: number, x: number, y: number, type: string, altKey: boolean, ctrlKey: boolean, shiftKey: boolean, buttonDown: boolean): void;
     createTextureFromRoom(roomId: number, canvasId?: number, bounds?: Rectangle): Texture;
+    // Direct planes (room.planes.direct): on or off for every open room at once; WebGL2 only, else it stays off.
+    setPlaneRenderMode(direct: boolean): void;
+    readonly planesDrawnDirect: boolean;
+    setAvatarAtlasMode(enabled: boolean): void;
+    readonly avatarsDrawnInAtlas: boolean;
     saveTextureAsScreenshot(texture: RenderTexture, saveAsThumbnail?: boolean): Promise<void>;
     saveBase64AsScreenshot(base64: string, saveAsThumbnail?: boolean): void;
     deleteRoomObject(objectId: number, objectCategory: number): boolean;
