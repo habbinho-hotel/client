@@ -10,5 +10,11 @@
         "header": 10059,
         "name": "CATALOG_ADMIN_RESULT",
         "reason": "The emulator writes raw bytes with appendRawBytes, which the analyzer skipped without a word. Unknown packet operations now make a packet exempt."
+    },
+    {
+        "direction": "server_to_client",
+        "header": 10210,
+        "name": "BOT_DIALOGUE",
+        "reason": "The TypeScript analyzer cannot extract the counted option-label loop. The Java and Renderer wire tests cover header 10210 and its field order and types."
     }
 ]
