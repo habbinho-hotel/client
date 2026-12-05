@@ -13,9 +13,13 @@ import {
     FurnitureListComposer,
     FurnitureListEvent,
     FurniturePlaceComposer,
+    NotEnoughBalanceMessageEvent,
     PurchaseFromCatalogComposer,
+    PurchaseErrorMessageEvent,
+    PurchaseNotAllowedMessageEvent,
     PurchaseOKMessageEvent,
-    RedeemItemClothingComposer
+    RedeemItemClothingComposer,
+    RoomReadyMessageEvent
 } from '../messages';
 import { readE2eEnvironment } from './e2eEnvironment';
 import { waitFor } from './waitFor';
@@ -39,9 +43,10 @@ describe('Polaris clothing lifecycle', () =>
         GetConfiguration().resetConfiguration();
     });
 
-    it('buys one clothing bundle and unlocks its figure set only when bound', async () =>
+    it('buys one clothing bundle and unlocks its figure set in the configured mode', async () =>
     {
         const environment = readE2eEnvironment(process.env);
+        const unlockOnPurchase = process.env.E2E_CLOTHING_UNLOCK_ON_PURCHASE === '1';
         const configuration = GetConfiguration();
         configuration.resetConfiguration();
         configuration.setValue('socket.url', environment.wsUrl);
@@ -60,6 +65,9 @@ describe('Polaris clothing lifecycle', () =>
         const purchasedItemIds = new Set<number>();
         const placedItemIds = new Set<number>();
         const removedItemIds = new Set<number>();
+        let inventoryFragments = 0;
+        let roomReady = false;
+        let purchaseError: string;
 
         connection.addMessageEvent(new FigureSetIdsMessageEvent((event: FigureSetIdsMessageEvent) =>
         {
@@ -75,8 +83,16 @@ describe('Polaris clothing lifecycle', () =>
             const offer = event.getParser().offer;
             purchases.push({ offerId: offer.offerId, price: offer.priceCredits, productIds: offer.products.map(product => product.furniClassId) });
         }));
+        connection.addMessageEvent(new PurchaseErrorMessageEvent((event: PurchaseErrorMessageEvent) =>
+        {
+            purchaseError = `Purchase error ${ event.getParser().code }`;
+        }));
+        connection.addMessageEvent(new PurchaseNotAllowedMessageEvent(() => { purchaseError = 'Purchase not allowed'; }));
+        connection.addMessageEvent(new NotEnoughBalanceMessageEvent(() => { purchaseError = 'Insufficient balance'; }));
+        connection.addMessageEvent(new RoomReadyMessageEvent(() => { roomReady = true; }));
         connection.addMessageEvent(new FurnitureListEvent((event: FurnitureListEvent) =>
         {
+            inventoryFragments++;
             for(const item of event.getParser().fragment.values())
             {
                 if(item.spriteId === FURNI_CLASS_ID) purchasedItemIds.add(item.itemId);
@@ -105,12 +121,30 @@ describe('Polaris clothing lifecycle', () =>
             const response = await fetch(`${ environment.probeUrl }/room-state?userId=${ environment.userId }`);
             if(!response.ok) throw new Error(`Room-state probe failed with HTTP ${ response.status }`);
 
-            return ((await response.json()) as { roomId: number }).roomId === environment.roomId;
+            return roomReady && ((await response.json()) as { roomId: number }).roomId === environment.roomId;
         }, { timeoutMs: 10000, description: 'entry into the fixture room' });
 
+        // Polaris initializes the one-second purchase cooldown at login.
+        await new Promise(resolve => setTimeout(resolve, 1100));
         connection.send(new PurchaseFromCatalogComposer(PAGE_ID, OFFER_ID, '', 1));
-        await waitFor(() => purchases.length > 0, { timeoutMs: 10000, description: 'catalog purchase confirmation' });
+        await waitFor(() => purchases.length > 0 || !!purchaseError, { timeoutMs: 10000, description: 'catalog purchase response' });
+        expect(purchaseError).toBeUndefined();
         expect(purchases).toEqual([ { offerId: OFFER_ID, price: 6, productIds: [ FURNI_CLASS_ID ] } ]);
+
+        if(unlockOnPurchase)
+        {
+            await waitFor(() => wardrobeUpdates.at(-1).ownedSets.includes(FIGURE_SET_ID), {
+                timeoutMs: 10000, description: 'figure set granted by the purchase'
+            });
+            expect(wardrobeUpdates.at(-1).boundNames).toContain(CLASSNAME);
+            expect(wardrobeUpdates.at(-1).mappedName).toBe(CLASSNAME);
+
+            const received = inventoryFragments;
+            connection.send(new FurnitureListComposer());
+            await waitFor(() => inventoryFragments > received, { timeoutMs: 10000, description: 'inventory after direct unlock' });
+            expect(purchasedItemIds.size).toBe(0);
+            return;
+        }
 
         connection.send(new FurnitureListComposer());
         await waitFor(() => purchasedItemIds.size > 0, { timeoutMs: 10000, description: 'clothing bundle in refreshed inventory' });

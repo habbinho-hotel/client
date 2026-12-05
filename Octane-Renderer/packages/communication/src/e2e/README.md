@@ -33,6 +33,9 @@ as described in the fixture guide.
 The clothing scenario buys and consumes the seeded Gatsby clothing offer
 (page `201`, offer `4685`, 6 credits, figure set `3322`). Recreate the disposable
 fixture database before rerunning it with the same user.
+To test the immediate unlock mode, set `hotel.catalog.clothing.unlock_on_purchase`
+to `true` in the disposable database's `emulator_settings` before starting
+Polaris, then run `E2E_CLOTHING_UNLOCK_ON_PURCHASE=1 yarn test:e2e:clothing`.
 
 ## Diagnostics
 
