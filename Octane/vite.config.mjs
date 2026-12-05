@@ -82,8 +82,8 @@ const octaneAssetsServer = () => ({
     }
 });
 
-// Where the dev server forwards /api/* (login, maintenance, auth). The
-// emulator serves that HTTP API on its WebSocket port. Resolution order:
+// Where the dev server forwards API, profile images and encrypted assets.
+// The emulator serves these routes on its WebSocket port. Resolution order:
 //   1. AUTH_PROXY_TARGET (cmd: set AUTH_PROXY_TARGET=...; PowerShell:
 //      $env:AUTH_PROXY_TARGET='...'; the `VAR=value yarn start` form is
 //      Unix-only),
@@ -230,7 +230,7 @@ export default defineConfig({
             // Dev-only. Every failure to reach the emulator (not running, bound
             // to another host, TLS on the port) surfaces in the browser as a
             // 502 on /api/..., so the real cause is printed here instead.
-            '/api': {
+            '^/(api|profile-images|nitro-sec)(/|$)': {
                 target: authProxyTarget,
                 changeOrigin: true,
                 // Allow an https:// target with the emulator's self-signed
@@ -248,7 +248,7 @@ export default defineConfig({
                                 : 'see the stack above';
 
                         console.error(
-                            `[octane] /api proxy: ${ req?.url || '' } -> ${ authProxyTarget } failed (${ code }); ${ hint }. ` +
+                            `[octane] emulator proxy: ${ req?.url || '' } -> ${ authProxyTarget } failed (${ code }); ${ hint }. ` +
                             'Override the target with AUTH_PROXY_TARGET or "api.url" in public/configuration/config/server.jsonc.');
                     });
                 }

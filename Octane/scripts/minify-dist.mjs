@@ -95,6 +95,8 @@ const contentSecurityPolicy = [
 ].join('; ');
 const csp = (process.env.OCTANE_CSP === 'off') ? '' : contentSecurityPolicy;
 
-writeFileSync(join(dist, 'index.html'), buildDistIndexHtml({ contentSecurityPolicy: csp, buildVersion }));
+const viteBase = process.env.VITE_BASE;
+const assetBase = (viteBase && viteBase !== './') ? viteBase.replace(/\/?$/, '/') : '';
+writeFileSync(join(dist, 'index.html'), buildDistIndexHtml({ contentSecurityPolicy: csp, buildVersion, assetBase }));
 
 if(!existsSync(join(dist, 'site.webmanifest'))) console.warn('minify-dist: site.webmanifest is missing from dist; "add to home screen" will not work.');

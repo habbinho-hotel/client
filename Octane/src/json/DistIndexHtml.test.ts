@@ -25,6 +25,15 @@ describe('production index.html', () => {
         expect(html.indexOf('Content-Security-Policy')).toBeLessThan(html.indexOf('rel="manifest"'));
     });
 
+    it('uses the configured asset base on routes nested below the client root', () => {
+        const nestedRouteHtml = buildDistIndexHtml({ assetBase: '/', buildVersion: 'abc' });
+
+        expect(nestedRouteHtml).toContain('href="/site.webmanifest"');
+        expect(nestedRouteHtml).toContain('href="/apple-touch-icon.png"');
+        expect(nestedRouteHtml).toContain('src="/configuration/bootstrap.js?v=abc"');
+        expect(nestedRouteHtml).not.toContain('challenges.cloudflare.com');
+    });
+
     it('leaves the policy out when it is turned off', () => {
         expect(buildDistIndexHtml({ contentSecurityPolicy: '', buildVersion: '1' })).not.toContain('Content-Security-Policy');
     });

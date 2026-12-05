@@ -10,7 +10,7 @@ WORKDIR /src
 COPY Octane-Renderer/ ./Octane-Renderer/
 COPY Octane/ ./Octane/
 RUN cd Octane-Renderer && yarn install --immutable
-RUN cd Octane && yarn install --immutable && yarn build
+RUN cd Octane && yarn install --immutable && VITE_BASE=/ yarn build
 
 FROM nginx:stable-alpine
 COPY --from=build /src/Octane/dist/ /usr/share/nginx/html/

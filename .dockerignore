@@ -7,6 +7,8 @@
 **/.octane-build.json
 **/.nitro-build.json
 Octane/public/configuration/client-mode.json
+Octane/public/configuration/config.jsonc
+Octane/public/configuration/config
 Octane/public/configuration/renderer-config.json
 Octane/public/configuration/ui-config.json
 Octane/public/configuration/hotlooks.json

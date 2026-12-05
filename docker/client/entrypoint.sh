@@ -1,6 +1,6 @@
 #!/bin/sh
-# Gera os arquivos de configuração do Octane (public/configuration/*.json) a partir dos
-# .example do repositório, trocando as URLs de localhost pelas deste ambiente.
+# Gera a configuração do Octane a partir dos exemplos versionados,
+# trocando as URLs de localhost pelas deste ambiente.
 # Só cria o que ainda não existe: um arquivo seu montado por volume não é sobrescrito.
 set -eu
 
@@ -18,27 +18,42 @@ W=$(esc "$W_RAW")
 A=$(esc "$A_RAW")
 
 render() {
-  name="$1"
-  src="$CONF/$name.example"
-  dst="$CONF/$name.json"
+  src="$CONF/$1"
+  dst="$CONF/$2"
   [ -f "$dst" ] && return 0
   [ -f "$src" ] || { echo "[octane-config] faltando $src" >&2; exit 1; }
   # Reserva a URL da API para a substituição do endereço web não capturar seu localhost.
   sed \
+    -e "${3:-}" \
     -e 's|http://localhost:2096|@PUBLIC_API_URL@|g' \
     -e 's|http://localhost/camera/photo/temp|http://localhost/gamedata/camera|g' \
     -e 's|http://localhost/gamedata/badgeparts/|http://localhost/gamedata/c_images/groupbadge/badgeparts/|g' \
     -e 's|http://localhost/habbo-imaging/badge/|http://localhost/gamedata/c_images/groupbadge/badge/|g' \
+    -e 's|${image.library.url}album1584/|${image.library.url}|g' \
     -e "s|http://localhost|$U|g" \
     -e "s|ws://localhost:2096|$W|g" \
     -e "s|@PUBLIC_API_URL@|$A|g" \
     "$src" > "$dst"
 }
 
-render renderer-config
-render ui-config
-render hotlooks
-render news
+if [ ! -f "$CONF/config.jsonc" ]; then
+  if [ -f "$CONF/renderer-config.json" ] || [ -f "$CONF/ui-config.json" ]; then
+    # O bootstrap legado lê os dois arquivos. Complete uma configuração parcial
+    # com os endereços do ambiente e deixe o arquivo montado intacto.
+    render config.example/server.jsonc renderer-config.json '/^[[:space:]]*\/\//d'
+    if [ ! -f "$CONF/ui-config.json" ]; then printf '{}\n' > "$CONF/ui-config.json"; fi
+  else
+    mkdir -p "$CONF/config"
+    render config.example/server.jsonc config/server.jsonc
+    render config.example/hotel.jsonc config/hotel.jsonc
+    render config.example/features.jsonc config/features.jsonc
+    render config.example/data.jsonc config/data.jsonc
+    render config.example.jsonc config.jsonc
+  fi
+fi
+
+render hotlooks.example.json hotlooks.json
+render news.example.json news.json
 
 if [ ! -f "$CONF/client-mode.json" ]; then
   # Sem ofuscação nem modo seguro (mesmo padrão do instalador para um arquivo novo)
@@ -52,13 +67,6 @@ if [ ! -f "$CONF/client-mode.json" ]; then
     "plainGamedataBaseUrl": "${U_RAW}/gamedata/"
 }
 EOF
-fi
-
-if [ "${1:-}" != --config-only ]; then
-  # O nginx pode servir esta página em rotas do cliente com mais de um segmento.
-  cat > /usr/share/nginx/html/index.html << 'INDEXEOF'
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Octane</title></head><body><div id="root"></div><script src="/configuration/bootstrap.js"></script></body></html>
-INDEXEOF
 fi
 
 echo "[octane-config] cliente configurado para ${U_RAW} (ws: ${W_RAW})"

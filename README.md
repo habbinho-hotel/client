@@ -29,7 +29,7 @@ OCTANE_GAMEDATA_DIR="${GAMEDATA_DIR:?defina o caminho do pack do stack}" \
   yarn start --host 127.0.0.1
 ```
 
-O Vite carrega o código do renderer irmão, serve o pack fora da árvore observada e encaminha `/api` para o stack. O navegador abre o WebSocket pela rota `/ws` do edge. O gerador preserva arquivos locais existentes. Se mudar de porta ou host, ajuste as URLs nos arquivos já gerados.
+O Vite carrega o código do renderer irmão, serve o pack fora da árvore observada e encaminha `/api`, `/profile-images` e `/nitro-sec` para o stack. O navegador abre o WebSocket pela rota `/ws` do edge. Em diretório novo, o gerador cria `configuration/config.jsonc` e os quatro arquivos que ele lista em `configuration/config/`. Arquivos locais existentes, inclusive a configuração legada, são preservados. Se mudar de porta ou host, ajuste as URLs nos arquivos já gerados. Para converter a configuração legada, rode `yarn config:split` em `Octane/`.
 
 No Compose legado, use a pasta `gamedata/` montada pelo Docker. A API e o WebSocket vão direto ao Polaris. Com as portas padrão, use `AUTH_PROXY_TARGET=http://127.0.0.1:2096` e `PUBLIC_WS_URL=ws://localhost:2096/ws`.
 
