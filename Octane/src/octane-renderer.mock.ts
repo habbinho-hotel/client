@@ -300,6 +300,7 @@ export class HabbiconInfoEvent extends MessageEvent {}
 export class PurchaseOKMessageEvent extends MessageEvent {}
 export class PurchaseErrorMessageEvent extends MessageEvent {}
 export class PurchaseNotAllowedMessageEvent extends MessageEvent {}
+export class BonusRareInfoMessageEvent extends MessageEvent {}
 
 export const MessengerMessageType = {
     Habbicon: 4
@@ -588,6 +589,7 @@ export class DesktopViewComposer extends StubClass {}
 export class FurniturePlacePaintComposer extends StubClass {}
 export class GetGuestRoomMessageComposer extends StubClass {}
 export class GetProductOfferComposer extends StubClass {}
+export class GetBonusRareInfoMessageComposer extends StubClass {}
 export class GroupFavoriteComposer extends StubClass {}
 export class GroupInformationComposer extends StubClass {}
 export class GroupInformationEvent extends MessageEvent {}

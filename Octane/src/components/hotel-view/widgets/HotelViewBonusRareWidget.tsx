@@ -5,7 +5,7 @@ import { getBonusRareProgressPercent } from '../../../api/hotel-view/LandingView
 import { LayoutFurniImageView } from '../../../common';
 import { BaseButton } from '../../../common/BaseButton';
 import { NativeTextTree } from '../../../common/native-text/NativeTextTree';
-import { useBonusRareInfo } from '../../../hooks';
+import { useBonusRareInfo } from '../../../hooks/hotel-view/useBonusRareInfo';
 
 /** The name of the bonus rare: product data by class name, then the floor furni data. */
 const getRareName = (productType: string): string => {
