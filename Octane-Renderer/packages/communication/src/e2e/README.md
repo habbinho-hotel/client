@@ -1,8 +1,8 @@
 # Communication end-to-end tests
 
 These tests use the renderer's WebSocket stack, a disposable Polaris instance,
-and MariaDB. They cover login and reconnect, inventory placement and pickup, and
-Messenger history for two users.
+and MariaDB. They cover login and reconnect, inventory placement and pickup,
+clothing purchase and binding, and Messenger history for two users.
 
 ## Run locally
 
@@ -17,6 +17,7 @@ corepack enable
 yarn install --immutable
 yarn test:e2e:login-reconnect
 yarn test:e2e:inventory
+yarn test:e2e:clothing
 yarn test:e2e:messenger
 ```
 
@@ -28,6 +29,10 @@ After the inventory scenario, run `bash e2e/verify-inventory-state.sh` from
 the `habbinho-emulator` root (`.\e2e\verify-inventory-state.ps1` in PowerShell)
 to verify that item `900004` returned to the user's inventory. Stop Polaris
 as described in the fixture guide.
+
+The clothing scenario buys and consumes the seeded Gatsby clothing offer
+(page `201`, offer `4685`, 6 credits, figure set `3322`). Recreate the disposable
+fixture database before rerunning it with the same user.
 
 ## Diagnostics
 
