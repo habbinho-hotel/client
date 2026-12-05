@@ -13,6 +13,9 @@ import {
 } from '../../../../hooks/collectibles/collectibles.helpers';
 import { getCollectibleProductName, useCollectibles } from '../../../../hooks/collectibles/useCollectibles';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldInventorySelectionView } from '../HandheldInventorySelectionView';
+import { InventoryCategoryLoadingView } from '../InventoryCategoryLoadingView';
 
 const nameOf = (group: CollectibleGroup) => getCollectibleProductName(group.product);
 
@@ -27,10 +30,11 @@ const typeLabel = (productTypeId: number) => {
  * grouped by product, a product type filter and a name search, and the picked one's preview.
  */
 export const InventoryCollectiblesView: FC = () => {
-    const { inventory = null, requestInventory = null } = useCollectibles();
+    const { inventory = null, requestInventory = null } = useCollectibles('inventory', 'requestInventory');
     const [filterIndex, setFilterIndex] = useState(0);
     const [search, setSearch] = useState('');
     const [selectedCode, setSelectedCode] = useState<string>(null);
+    const isHandheld = useIsHandheld();
 
     useEffect(() => {
         requestInventory?.();
@@ -40,15 +44,7 @@ export const InventoryCollectiblesView: FC = () => {
     const shown = useMemo(() => filterCollectibleGroups(groups, filterIndex, search, nameOf), [groups, filterIndex, search]);
     const selected = shown.find((group) => group.productCode === selectedCode) ?? shown[0] ?? null;
 
-    if (inventory === null) {
-        return (
-            <NativeTextTree>
-                <div className="octane-inventory-collectibles-state" role="status">
-                    {localizeWithFallback('generic.loading', 'Loading...')}
-                </div>
-            </NativeTextTree>
-        );
-    }
+    if (inventory === null) return <InventoryCategoryLoadingView />;
 
     if (!groups.length) {
         return (
@@ -62,11 +58,12 @@ export const InventoryCollectiblesView: FC = () => {
 
     return (
         <NativeTextTree>
-            <div className="octane-inventory-collectibles" data-testid="inventory-collectibles">
+            <div className={isHandheld ? 'octane-handheld-inv__pane is-collectibles' : 'octane-inventory-collectibles'} data-testid="inventory-collectibles">
                 <div className="octane-inventory-collectibles-options">
                     <input
                         aria-label={localizeWithFallback('generic.search', 'Search')}
                         className="octane-inventory-filter-input"
+                        placeholder={isHandheld ? localizeWithFallback('generic.search', 'Search') : undefined}
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                     />
@@ -84,6 +81,34 @@ export const InventoryCollectiblesView: FC = () => {
                         ))}
                     </Select>
                 </div>
+                {isHandheld ? (
+                    <>
+                        <div className="octane-handheld-inv__gridbox">
+                            <div className="octane-handheld-inv__grid">
+                                {shown.map((group) => (
+                                    <ToggleButton
+                                        key={group.productCode}
+                                        aria-label={nameOf(group)}
+                                        className={`octane-collectibles-item${selected?.productCode === group.productCode ? ' is-selected' : ''}`}
+                                        pressed={selected?.productCode === group.productCode}
+                                        onClick={() => setSelectedCode(group.productCode)}
+                                    >
+                                        <CollectibleProductImageView icon product={group.product} />
+                                        {group.assetIds.length > 1 && <span className="octane-collectibles-item-amount">{group.assetIds.length}</span>}
+                                    </ToggleButton>
+                                ))}
+                            </div>
+                        </div>
+                        {selected && (
+                            <HandheldInventorySelectionView
+                                meta={`${localizeWithFallback('collectibles.item.type', 'Type')}: ${typeLabel(selected.product.productTypeId)}`}
+                                name={nameOf(selected)}
+                                preview={<CollectibleProductImageView product={selected.product} />}
+                                thumb={<CollectibleProductImageView icon product={selected.product} />}
+                            />
+                        )}
+                    </>
+                ) : (
                 <div className="octane-inventory-collectibles-body">
                     <div className="octane-inventory-collectibles-grid">
                         {shown.map((group) => (
@@ -113,6 +138,7 @@ export const InventoryCollectiblesView: FC = () => {
                         </div>
                     )}
                 </div>
+                )}
             </div>
         </NativeTextTree>
     );

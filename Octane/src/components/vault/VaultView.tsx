@@ -24,10 +24,13 @@ import imgLevel from '../../assets/images/vault/levelprogression.png';
 import imgMarketplace from '../../assets/images/vault/marketplace.png';
 import imgSurprise from '../../assets/images/vault/surprise.png';
 import { LayoutCurrencyIcon, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Text } from '../../common';
-import { useMessageEvent, useNotification, usePurse } from '../../hooks';
+import { useMessageEvent, useNotificationActions, usePurse } from '../../hooks';
 import { ducketsToClaim, exceedsDucketLimit, hasClaimableEarnings, useEarningsIndicatorStore } from '../../state/earningsIndicatorStore';
 import { BaseButton } from '../../common/BaseButton';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldVaultView } from './HandheldVaultView';
 
 const localizeWithFallback = (key: string, fallback: string) => {
     const text = LocalizeText(key);
@@ -107,9 +110,10 @@ export const VaultView: FC<{}> = (props) => {
     const [pendingClaims, setPendingClaims] = useState<ReadonlySet<string>>(new Set());
     const claimingAll = pendingClaims.has(ALL_CLAIMS);
     const anyClaimable = useMemo(() => entries.some((entry) => entry.enabled && entry.claimable), [entries]) && pendingClaims.size === 0;
-    const { showSingleBubble = null, showConfirm = null } = useNotification();
-    const { purse = null } = usePurse();
+    const { showSingleBubble = null, showConfirm = null } = useNotificationActions();
+    const { purse = null } = usePurse('purse');
     const firstStatus = useRef(true);
+    const isHandheld = useIsHandheld();
 
     // AIR SessionDataManager asks for the income reward status at login, so the purse indicator knows of rewards
     // that were already waiting.
@@ -262,9 +266,37 @@ export const VaultView: FC<{}> = (props) => {
 
     if (!isVisible) return null;
 
+    if (isHandheld) {
+        return (
+            <HandheldVaultView
+                canClaimAll={anyClaimable}
+                claimAllLabel={localizeWithFallback('earnings.claim.all', 'Richiedili Tutti')}
+                claimLabel={localizeWithFallback('earnings.claim.button', 'Riscatta')}
+                rows={visibleEarningCategories(entriesByKey).map((category) => {
+                    const entry = entriesByKey.get(category.key) ?? null;
+                    const rewards = entry?.rewards ?? [];
+
+                    return {
+                        key: category.key,
+                        label: localizeWithFallback(category.textKey, category.label),
+                        picture: category.img,
+                        canClaim: !!entry && entry.enabled && entry.claimable && !claimingAll && !pendingClaims.has(category.key),
+                        rewards: rewards.length
+                            ? rewards.map((reward, index) => ({ key: String(index), currency: rewardCurrencyType(reward), amount: reward.amount }))
+                            : category.fallbackCurrencies.map((currency, index) => ({ key: String(index), currency, amount: 0 }))
+                    };
+                })}
+                title={localizeWithFallback('earnings.title', 'Guadagni')}
+                onClaim={claimOne}
+                onClaimAll={claimAll}
+                onClose={() => setIsVisible(false)}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE}
                 className="octane-vault min-w-0 w-[min(430px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)]"
                 theme="primary-slim"
                 uniqueKey="vault"

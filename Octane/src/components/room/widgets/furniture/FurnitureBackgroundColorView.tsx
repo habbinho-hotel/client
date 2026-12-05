@@ -5,6 +5,9 @@ import { Button, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Sl
 import { useFurnitureBackgroundColorWidget } from '../../../../hooks';
 import '../../../../css/room/FurniWindowsAAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldBackgroundTonerView } from './handheld/HandheldBackgroundTonerView';
 
 export const FurnitureBackgroundColorView: FC<{}> = (props) => {
     const {
@@ -26,11 +29,30 @@ export const FurnitureBackgroundColorView: FC<{}> = (props) => {
         return ColorConverter.hslToRGB(hsl);
     }, [hue, saturation, lightness]);
 
+    const isHandheld = useIsHandheld();
+
     if (objectId === -1) return null;
+
+    if (isHandheld)
+        return (
+            <HandheldBackgroundTonerView
+                hue={hue}
+                lightness={lightness}
+                previewColour={ColorUtils.makeColorNumberHex(previewColor)}
+                saturation={saturation}
+                toRgb={(hsl) => ColorConverter.hslToRGB(hsl)}
+                onApply={applyToner}
+                onClose={onClose}
+                onHue={(value) => setHue(value)}
+                onLightness={(value) => setLightness(value)}
+                onSaturation={(value) => setSaturation(value)}
+                onToggle={toggleToner}
+            />
+        );
 
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-room-widget-background-color" theme="primary-slim">
+            <OctaneCardView handheldPeek={{ label: LocalizeText('widget.backgroundcolour.title') }} handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-room-widget-background-color" theme="primary-slim">
                 <OctaneCardHeaderView headerText={LocalizeText('widget.backgroundcolour.title')} onCloseClick={onClose} />
                 <OctaneCardContentView classNames={['bgcolor-widget-content']} overflow="hidden">
                     <div className="bgcolor-widget-panel">

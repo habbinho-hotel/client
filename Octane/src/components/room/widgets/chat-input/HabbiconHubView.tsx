@@ -9,25 +9,26 @@ import { TabBar, TabBarTab } from '../../../../common/TabBar';
 import { BaseButton } from '../../../../common/BaseButton';
 import { Hint } from '../../../../common/Tooltip';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
 
 export const HabbiconPrice: FC<{ priceCredits: number; priceActivityPoints: number; activityPointType: number }> = ({
     priceCredits,
     priceActivityPoints,
     activityPointType
 }) => (
-    <span className="habbicon-price">
-        {priceCredits > 0 && (
-            <>
-                {priceCredits}
+    // AIR 1.0.31: one row per currency, the credits above the points. The credits row also shows for a free one.
+    <span className="habbicon-price is-rows">
+        {(priceCredits > 0 || priceActivityPoints <= 0) && (
+            <span className="habbicon-price-row">
+                {Math.max(0, priceCredits)}
                 <LayoutCurrencyIcon type={-1} />
-            </>
+            </span>
         )}
-        {priceCredits > 0 && priceActivityPoints > 0 && ' + '}
         {priceActivityPoints > 0 && (
-            <>
+            <span className="habbicon-price-row">
                 {priceActivityPoints}
                 <LayoutCurrencyIcon type={activityPointType} />
-            </>
+            </span>
         )}
     </span>
 );
@@ -84,7 +85,7 @@ export const HabbiconHubView: FC = () => {
                         <feColorMatrix type="matrix" values=".35 0 0 0 .35294 0 .35 0 0 .33333 0 0 .35 0 .31373 0 0 0 .65 0" />
                     </filter>
                 </svg>
-                <OctaneCardView
+                <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE}
                     classNames={['habbicon-hub-window']}
                     frameStyle={3}
                     isResizable={false}

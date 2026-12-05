@@ -10,7 +10,7 @@ import {
     ScrSendKickbackInfoMessageEvent
 } from '@octane/renderer';
 import { FC, useEffect, useState } from 'react';
-import { ClubStatus, FriendlyTime, GetClubBadge, GetConfigurationRecord, LocalizeText, SanitizeHtml, SendMessageComposer } from '../../api';
+import { ClubStatus, EscapeHtml, FriendlyTime, GetClubBadge, GetConfigurationRecord, LocalizeText, SanitizeHtml, SendMessageComposer } from '../../api';
 import benefitsBg from '../../assets/images/hc-center/benefits.png';
 import clockIcon from '../../assets/images/hc-center/clock.png';
 import hcLogo from '../../assets/images/hc-center/hc_logo.gif';
@@ -30,6 +30,9 @@ import { useInventoryBadges, useMessageEvent, usePurse, useSessionInfo } from '.
 import { BaseButton } from '../../common/BaseButton';
 import '../../css/hc-center/HcCenterView.css';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldHcCenterView } from './HandheldHcCenterView';
 
 export const HcCenterView: FC<{}> = (props) => {
     const [isVisible, setIsVisible] = useState(false);
@@ -37,8 +40,8 @@ export const HcCenterView: FC<{}> = (props) => {
     const [unclaimedGifts, setUnclaimedGifts] = useState(0);
     const [badgeCode, setBadgeCode] = useState(null);
     const { userFigure = null } = useSessionInfo();
-    const { purse = null, clubStatus = null } = usePurse();
-    const { badgeCodes = [], activate = null, deactivate = null } = useInventoryBadges();
+    const { purse = null, clubStatus = null } = usePurse('purse', 'clubStatus');
+    const { badgeCodes = [], activate = null, deactivate = null } = useInventoryBadges('badgeCodes', 'activate', 'deactivate');
 
     const getClubText = () => {
         if (purse.clubDays <= 0) return LocalizeText('purse.clubdays.zero.amount.text');
@@ -56,10 +59,10 @@ export const HcCenterView: FC<{}> = (props) => {
                 return LocalizeText(
                     `hccenter.status.${clubStatus}.info`,
                     ['timeleft', 'joindate', 'streakduration'],
-                    [getClubText(), kickbackData?.firstSubscriptionDate, FriendlyTime.shortFormat(kickbackData?.currentHcStreak * 86400)]
+                    [getClubText(), EscapeHtml(kickbackData?.firstSubscriptionDate), FriendlyTime.shortFormat(kickbackData?.currentHcStreak * 86400)]
                 );
             case ClubStatus.EXPIRED:
-                return LocalizeText(`hccenter.status.${clubStatus}.info`, ['joindate'], [kickbackData?.firstSubscriptionDate]);
+                return LocalizeText(`hccenter.status.${clubStatus}.info`, ['joindate'], [EscapeHtml(kickbackData?.firstSubscriptionDate)]);
             default:
                 return LocalizeText(`hccenter.status.${clubStatus}.info`);
         }
@@ -128,7 +131,41 @@ export const HcCenterView: FC<{}> = (props) => {
         SendMessageComposer(new ScrGetKickbackInfoMessageComposer());
     }, []);
 
+    const isHandheld = useIsHandheld();
+
     if (!isVisible) return null;
+
+    if (isHandheld) {
+        const hcCenter = GetConfigurationRecord('hc.center');
+
+        return (
+            <HandheldHcCenterView
+                badgeCode={badgeCode}
+                benefitsInfoHtml={hcCenter['benefits.info'] ? SanitizeHtml(LocalizeText('hccenter.general.info')) : null}
+                clubActive={clubStatus === ClubStatus.ACTIVE}
+                gifts={
+                    hcCenter['gift.info']
+                        ? {
+                              infoHtml: SanitizeHtml(
+                                  unclaimedGifts > 0
+                                      ? LocalizeText('hccenter.unclaimedgifts', ['unclaimedgifts'], [unclaimedGifts.toString()])
+                                      : LocalizeText('hccenter.gift.info')
+                              )
+                          }
+                        : null
+                }
+                payday={hcCenter['payday.info'] ? { time: getHcPaydayTime(), amount: clubStatus === ClubStatus.ACTIVE ? getHcPaydayAmount() : null } : null}
+                statusInfoHtml={SanitizeHtml(getInfoText())}
+                statusTitle={LocalizeText('hccenter.status.' + clubStatus)}
+                userFigure={userFigure}
+                onBenefitsInfo={() => CreateLinkEvent('habbopages/' + hcCenter['benefits.habbopage'])}
+                onBuy={() => CreateLinkEvent('catalog/open/' + GetConfigurationRecord('catalog.links')['hc.buy_hc'])}
+                onClose={() => setIsVisible(false)}
+                onGifts={() => CreateLinkEvent('catalog/open/' + GetConfigurationRecord('catalog.links')['hc.hc_gifts'])}
+                onPaydayInfo={() => CreateLinkEvent('habbopages/' + hcCenter['payday.habbopage'])}
+            />
+        );
+    }
 
     const popover = (
         <>
@@ -161,7 +198,7 @@ export const HcCenterView: FC<{}> = (props) => {
 
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-hc-center-window min-w-0 w-[min(430px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] resize-none" theme="primary-slim">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} uniqueKey="hc-center" className="octane-hc-center-window min-w-0 w-[min(430px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] resize-none" theme="primary-slim">
                 <OctaneCardHeaderView headerText={LocalizeText('generic.hccenter')} onCloseClick={() => setIsVisible(false)} />
                 <Flex className="bg-muted/50 p-3" position="relative">
                     <Column gap={2}>

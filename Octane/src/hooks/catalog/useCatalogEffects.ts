@@ -54,7 +54,7 @@ import {
     InventoryFurniAddedEvent
 } from '../../events';
 import { useConnectionState, useMessageEvent, useOctaneEvent, useUiEvent } from '../events';
-import { useNotification } from '../notification';
+import { useNotificationActions } from '../notification';
 import { DUMMY_PAGE_ID_FOR_OFFER_SEARCH, useCatalogStore } from './catalogStore';
 import { recolorablePlacementColor } from './recolorableColorStore';
 import { getNodesByOfferIdFromMap, resolveOfferPageId, restoreCatalogActivePath, RoomObjectCategory } from './useCatalog.helpers';
@@ -93,7 +93,7 @@ const scheduleWhenIdle = (run: () => void): void => {
 export const useCatalogEffects = (): void => {
     const queryClient = useQueryClient();
     const connectionState = useConnectionState();
-    const { simpleAlert = null, showConfirm = null, showSingleBubble = null } = useNotification();
+    const { simpleAlert = null, showConfirm = null, showSingleBubble = null } = useNotificationActions();
     const [catalogSkipPurchaseConfirmation] = useCatalogSkipPurchaseConfirmation();
     const [catalogPlaceMultipleObjects, setCatalogPlaceMultipleObjectsPreference] = useCatalogPlaceMultipleItems();
     const wasAuthenticated = useRef(connectionState.authenticated);
@@ -209,7 +209,10 @@ export const useCatalogEffects = (): void => {
 
         if (!data) return;
 
-        const { activeNodes, pageId: activePageId } = useCatalogStore.getState();
+        const { activeNodes, pageId: activePageId, searchResult } = useCatalogStore.getState();
+
+        // While searching no node is active on purpose; the search view reruns on the new tree.
+        if (searchResult) return;
 
         if (activePageId > -1 && (!activeNodes.length || activeNodes.at(-1).pageId !== activePageId || !isNodeInTree(activeNodes.at(-1) ?? null, data.rootNode))) {
             useCatalogStore.setState({ activeNodes: restoreCatalogActivePath(data.rootNode, activePageId) });
@@ -290,6 +293,8 @@ export const useCatalogEffects = (): void => {
         }
 
         state.selectCatalogOffer(offer);
+        // A search result tile is built from the furni data; the server's offer brings its limited edition numbers.
+        state.replaceSearchResultOffer(offer);
     });
 
     const showMakeOfferResult = (result: number) => {
@@ -411,8 +416,21 @@ export const useCatalogEffects = (): void => {
             return;
         }
 
+        // What the page asked the buyer to pick (the group of a group furni) is bought with the dropped furni too.
+        const pickedExtraParam = state.purchaseOptions.extraParamRequired && state.purchaseOptions.extraData ? state.purchaseOptions.extraData : null;
+
         state.setPlacedObjectPurchaseData(
-            new PlacedObjectPurchaseData(event.roomId, event.objectId, event.category, event.wallLocation, event.x, event.y, event.direction, purchasableOffer)
+            new PlacedObjectPurchaseData(
+                event.roomId,
+                event.objectId,
+                event.category,
+                event.wallLocation,
+                event.x,
+                event.y,
+                event.direction,
+                purchasableOffer,
+                pickedExtraParam
+            )
         );
 
         switch (state.currentType) {
@@ -459,7 +477,7 @@ export const useCatalogEffects = (): void => {
                 if (catalogSkipPurchaseConfirmation && !(product && product.isUniqueLimitedItem)) {
                     const pageId = resolveOfferPageId(purchasableOffer, readCatalogIndex(state.currentType)?.offersToNodes);
 
-                    SendMessageComposer(new PurchaseFromCatalogComposer(pageId, purchasableOffer.offerId, product.extraParam, 1));
+                    SendMessageComposer(new PurchaseFromCatalogComposer(pageId, purchasableOffer.offerId, pickedExtraParam ?? product.extraParam, 1));
                 }
 
                 if (state.catalogPlaceMultipleObjects) state.requestOfferToMover(purchasableOffer);

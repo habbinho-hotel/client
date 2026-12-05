@@ -7,6 +7,9 @@ import { OctaneInput } from '../../../../layout';
 import { BaseButton } from '../../../../common/BaseButton';
 import '../../../../css/room/FurniWindowsAAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldMannequinMode, HandheldMannequinView } from './handheld/HandheldFurniCardViews';
 
 const MODE_NONE: number = -1;
 const MODE_CONTROLLER: number = 0;
@@ -14,6 +17,14 @@ const MODE_UPDATE: number = 1;
 const MODE_PEER: number = 2;
 const MODE_NO_CLUB: number = 3;
 const MODE_WRONG_GENDER: number = 4;
+
+const HANDHELD_MODES: Record<number, HandheldMannequinMode> = {
+    [MODE_CONTROLLER]: 'controller',
+    [MODE_UPDATE]: 'update',
+    [MODE_PEER]: 'peer',
+    [MODE_NO_CLUB]: 'no-club',
+    [MODE_WRONG_GENDER]: 'wrong-gender'
+};
 
 export const FurnitureMannequinView: FC<{}> = (props) => {
     const [renderedFigure, setRenderedFigure] = useState<string>(null);
@@ -87,11 +98,31 @@ export const FurnitureMannequinView: FC<{}> = (props) => {
         }
     }, [mode, figure, clubLevel]);
 
+    const isHandheld = useIsHandheld();
+
     if (objectId === -1) return null;
+
+    if (isHandheld)
+        return (
+            <HandheldMannequinView
+                clubOnly={clubLevel > 0}
+                figure={renderedFigure}
+                mode={HANDHELD_MODES[mode] ?? 'none'}
+                name={name}
+                title={LocalizeText('mannequin.widget.title')}
+                onBack={() => setMode(MODE_CONTROLLER)}
+                onClose={onClose}
+                onName={(value) => setName(value)}
+                onSave={saveFigure}
+                onSaveName={saveName}
+                onStyle={() => setMode(MODE_UPDATE)}
+                onWear={wearFigure}
+            />
+        );
 
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-mannequin no-resize" theme="primary-slim">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-mannequin no-resize" theme="primary-slim">
                 <OctaneCardHeaderView headerText={LocalizeText('mannequin.widget.title')} onCloseClick={onClose} />
                 <OctaneCardContentView center>
                     <div className="flex w-full gap-2 overflow-hidden">

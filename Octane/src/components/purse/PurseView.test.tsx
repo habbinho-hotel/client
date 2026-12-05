@@ -6,12 +6,15 @@ const mocks = vi.hoisted(() => ({
     openUrl: vi.fn(),
     clearRemember: vi.fn(),
     clearToken: vi.fn(),
-    config: {} as Record<string, unknown>
+    externalCalls: [] as unknown[][],
+    config: {} as Record<string, unknown>,
+    purse: null as Record<string, unknown> | null
 }));
 
 vi.mock('@octane/renderer', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@octane/renderer')>()),
-    CreateLinkEvent: (link: string) => mocks.links.push(link)
+    CreateLinkEvent: (link: string) => mocks.links.push(link),
+    LegacyExternalInterface: { available: false, call: (...args: unknown[]) => mocks.externalCalls.push(args) }
 }));
 
 vi.mock('../../api', async (importOriginal) => {
@@ -45,7 +48,7 @@ vi.mock('../../hooks', async (importOriginal) => {
         ...actual,
         usePurse: () => ({
             hcDisabled: false,
-            purse: {
+            purse: mocks.purse ?? {
                 activityPoints: new Map([
                     [0, 3692],
                     [5, 760]
@@ -70,11 +73,16 @@ describe('PurseView (AIR purse_xml / PurseAreaExtension)', () => {
         mocks.openUrl.mockClear();
         mocks.clearRemember.mockClear();
         mocks.clearToken.mockClear();
+        mocks.externalCalls.length = 0;
+        mocks.purse = null;
         vi.unstubAllGlobals();
     });
 
     it('forgets the local credentials on log out even when the server never answers', async () => {
-        vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(() => new Promise(() => undefined))
+        );
         render(<PurseView />);
 
         fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
@@ -83,6 +91,70 @@ describe('PurseView (AIR purse_xml / PurseAreaExtension)', () => {
             expect(mocks.clearRemember).toHaveBeenCalled();
             expect(mocks.clearToken).toHaveBeenCalled();
         });
+    });
+
+    it('tells the website and the other tabs on the hotel-session channel, as App hears it, and reloads', async () => {
+        const posted: { name: string; data: unknown }[] = [];
+
+        class FakeChannel {
+            constructor(public name: string) {}
+            postMessage(data: unknown) {
+                posted.push({ name: this.name, data });
+            }
+            close() {}
+        }
+
+        const reload = vi.fn();
+
+        vi.stubGlobal('BroadcastChannel', FakeChannel);
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(() => Promise.resolve(new Response('{}')))
+        );
+        vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, reload } as Location);
+        render(<PurseView />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+
+        await vi.waitFor(() => expect(reload).toHaveBeenCalled());
+
+        expect(posted).toEqual([{ name: 'hotel-session', data: { type: 'logged-out' } }]);
+        expect(mocks.externalCalls).toEqual([['logout']]);
+        expect(fetch).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST', credentials: 'include' }));
+        vi.restoreAllMocks();
+    });
+
+    it('puts each count in a clip box, so a long balance loses its leading digits rather than leaving the row', () => {
+        const { container } = render(<PurseView />);
+        const amount = container.querySelector('.currency--1 .octane-purse-button__amount');
+
+        expect(amount?.parentElement).toHaveClass('octane-purse-button__clip');
+        expect(amount?.closest('.octane-purse-currency')).toHaveClass('octane-purse-currency---1');
+        expect(container.querySelector('.octane-purse-currency--0')).not.toBeNull();
+    });
+
+    it('counts the club periods as 31 days each, so a member with whole months left never reads Get', () => {
+        mocks.purse = {
+            activityPoints: new Map([[0, 1]]),
+            clubDays: 0,
+            clubPeriods: 2,
+            clubLevel: 1,
+            credits: 5,
+            minutesUntilExpiration: -1
+        };
+        const { container } = render(<PurseView />);
+
+        expect(screen.queryByText('Get')).toBeNull();
+        expect(container.querySelector('.octane-purse__btn-days')).not.toBeNull();
+    });
+
+    it('centres the Help label on its field width in the 50 px button', () => {
+        const { container } = render(<PurseView />);
+        const label = container.querySelector<HTMLElement>('.octane-purse__help-label');
+
+        // jsdom loads no font: the width is unknown and the label starts at the button's centre, 22 px into the padding box.
+        expect(label).toHaveTextContent('Help');
+        expect(label?.style.left).toBe('22px');
     });
 
     it('shows each amount as the whole number, as AIR does', () => {
@@ -135,5 +207,80 @@ describe('PurseView (AIR purse_xml / PurseAreaExtension)', () => {
 
         const rows = within(screen.getByRole('menu')).getAllByRole('menuitem');
         expect(rows.map((row) => row.textContent)).toEqual(['Sound settings', 'Discord settings', 'Chat settings', 'Other settings']);
+    });
+});
+
+describe('PurseView in the phone layout', () => {
+    const phone = async (active: boolean) => {
+        const { act } = await import('@testing-library/react');
+        const { useHandheldStore } = await import('../../state/handheldStore');
+        const { useHandheldHudStore } = await import('../../state/handheldHudStore');
+
+        act(() => {
+            useHandheldStore.setState({ layout: { active, orientation: active ? 'portrait' : 'landscape' } });
+            useHandheldHudStore.setState({ sideOpen: false });
+        });
+    };
+
+    afterEach(async () => {
+        cleanup();
+        mocks.links.length = 0;
+        mocks.config = {};
+        mocks.openUrl.mockClear();
+        await phone(false);
+    });
+
+    it('shows the configured balances as one chip and nothing of the desktop purse', async () => {
+        await phone(true);
+
+        const { container } = render(<PurseView />);
+        const balances = Array.from(container.querySelectorAll('.octane-handheld-purse__balance'));
+
+        expect(balances.map((balance) => `${balance.getAttribute('data-currency')}=${balance.textContent}`)).toEqual(['-1=1,234,567', '0=3,692', '5=760']);
+        expect(container.querySelector('.octane-purse')).toBeNull();
+        expect(container.querySelector('.octane-handheld-purse__panel')).toBeNull();
+    });
+
+    it('leaves out a currency the hotel does not list in system.currency.types', async () => {
+        mocks.config['system.currency.types'] = [5];
+        await phone(true);
+
+        const { container } = render(<PurseView />);
+
+        expect(Array.from(container.querySelectorAll('.octane-handheld-purse__balance')).map((balance) => balance.getAttribute('data-currency'))).toEqual(['-1', '5']);
+    });
+
+    it('unfolds the desktop purse actions from the arrow, with the same links', async () => {
+        mocks.config['web.shop.relativeUrl'] = '/shop';
+        await phone(true);
+
+        const { container } = render(<PurseView />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Credits: 1234567' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Duckets: 3692' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Diamonds: 760' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+        fireEvent.click(container.querySelector('[data-action="club"]'));
+        fireEvent.click(screen.getByRole('button', { name: 'Earnings' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Help' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'Other settings' }));
+
+        expect(mocks.openUrl).toHaveBeenCalledWith('/shop');
+        expect(mocks.links).toEqual(['catalog/open/ducket_info', 'catalog/open/loyalty_info', 'habboUI/open/hccenter', 'habboUI/open/vault', 'help/show', 'user-settings/show/other']);
+        expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+
+        expect(container.querySelector('.octane-handheld-purse__panel')).toBeNull();
+    });
+
+    it('is the desktop purse again outside the phone layout', async () => {
+        await phone(false);
+
+        const { container } = render(<PurseView />);
+
+        expect(container.querySelector('.octane-purse')).not.toBeNull();
+        expect(container.querySelector('.octane-handheld-purse')).toBeNull();
     });
 });

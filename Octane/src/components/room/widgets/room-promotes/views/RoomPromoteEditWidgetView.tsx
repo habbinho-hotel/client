@@ -5,6 +5,9 @@ import { Button, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Te
 import { OctaneInput } from '../../../../../layout';
 import '../../../../../css/room/RoomWidgetsSweepAir.css';
 import { NativeTextTree } from '../../../../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../../hooks/handheld/useHandheldLayout';
+import { HandheldRoomPromoteEditView } from './HandheldRoomPromoteEditView';
 
 interface RoomPromoteEditWidgetViewProps {
     eventId: number;
@@ -29,9 +32,24 @@ export const RoomPromoteEditWidgetView: FC<RoomPromoteEditWidgetViewProps> = (pr
         setIsEditingPromote(false);
     };
 
+    const isHandheld = useIsHandheld();
+
+    if (isHandheld)
+        return (
+            <HandheldRoomPromoteEditView
+                description={newEventDescription}
+                name={newEventName}
+                onClose={() => setIsEditingPromote(false)}
+                onDescription={setNewEventDescription}
+                onEnd={endPromote}
+                onName={setNewEventName}
+                onSave={updatePromote}
+            />
+        );
+
     return (
         <NativeTextTree>
-            <OctaneCardView
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} uniqueKey="room-promote-edit"
                 className="octane-room-promote-edit min-w-0 w-[min(340px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)]"
                 theme="primary-slim"
             >

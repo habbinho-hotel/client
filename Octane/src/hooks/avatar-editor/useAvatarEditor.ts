@@ -17,7 +17,7 @@ import {
     UserWardrobePageEvent
 } from '@octane/renderer';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { registerSharedHook, useSharedHook } from '@/state/useSharedHook';
+import { createSharedFieldsHook, registerSharedHook } from '@/state/useSharedHook';
 import {
     AvatarEditorColorSorter,
     AvatarEditorPartSorter,
@@ -29,6 +29,7 @@ import {
     getFootballGateLook,
     IAvatarEditorCategory,
     IAvatarEditorCategoryPartItem,
+    isListedInAvatarEditor,
     Randomizer,
     sanitizeAvatarFigure,
     SendMessageComposer
@@ -384,9 +385,8 @@ const useAvatarEditorState = () => {
 
                 const isSellableNotOwned = partSet.isSellable && figureSetIds.indexOf(partSet.id) === -1;
 
-                const showUnownedSellables = GetConfigurationValue<boolean>('avatareditor.show.unowned.sellables', false);
-
-                if (isSellableNotOwned && !showUnownedSellables && setType !== AvatarFigurePartType.PET) continue;
+                // Companions too: as in the official editor they appear once bound ("Use & Bind Clothing").
+                if (!isListedInAvatarEditor(partSet, figureSetIds, GetConfigurationValue<boolean>('avatareditor.show.unowned.sellables', false))) continue;
 
                 let maxPaletteCount = 0;
 
@@ -481,6 +481,6 @@ const useAvatarEditorState = () => {
     };
 };
 
-export const useAvatarEditor = () => useSharedHook(useAvatarEditorState);
+export const useAvatarEditor = createSharedFieldsHook(useAvatarEditorState);
 
 registerSharedHook(useAvatarEditorState);

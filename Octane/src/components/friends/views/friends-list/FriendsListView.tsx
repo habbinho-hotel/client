@@ -11,7 +11,7 @@ import { AcceptFriendResultEvent,
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GetConfigurationValue, GetUserProfile, LocalizeText, MessengerFriend, MessengerRequest, SendMessageComposer } from '../../../../api';
 import { DraggableWindow, DraggableWindowPosition } from '../../../../common';
-import { useFriends, useMessageEvent, useNotification } from '../../../../hooks';
+import { useFriends, useMessageEvent, useNotificationActions } from '../../../../hooks';
 import './FriendsListView.css';
 import { FriendsRemoveConfirmationView } from './FriendsListRemoveConfirmationView';
 import { FriendsRoomInviteView } from './FriendsListRoomInviteView';
@@ -27,8 +27,6 @@ import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
 const ROOM_INVITE_INTERVAL_MS = 60000;
 /** AcceptFriendRequestEvent takes at most this many ids, see useFriends. */
 const MAXIMUM_BULK_REQUEST_RESPONSES = 100;
-/** AIR FriendsView: "select all" shows from this many friends. */
-const SELECT_ALL_MINIMUM = 5;
 
 export const FriendsListView: FC<{}> = (props) => {
     const [isVisible, setIsVisible] = useState(false);
@@ -54,15 +52,24 @@ export const FriendsListView: FC<{}> = (props) => {
         requestResponseAll = null,
         isFriendListFull = null,
         showFriendListFullAlert = null
-    } = useFriends();
-    const { simpleAlert = null } = useNotification();
+    } = useFriends(
+        'onlineFriends',
+        'offlineFriends',
+        'requests',
+        'requestFriend',
+        'requestResponse',
+        'requestResponseAll',
+        'isFriendListFull',
+        'showFriendListFullAlert'
+    );
+    const { simpleAlert = null } = useNotificationActions();
 
     const friendSearch = friendSearchValue.trim().toLocaleLowerCase();
     const matchesFriendSearch = (friend: MessengerFriend) => !friendSearch || friend.name.toLocaleLowerCase().includes(friendSearch);
     const filteredOnlineFriends = onlineFriends.filter(matchesFriendSearch);
     const filteredOfflineFriends = offlineFriends.filter(matchesFriendSearch);
     const showSelectAll =
-        isOnlineExpanded && filteredOnlineFriends.length >= SELECT_ALL_MINIMUM && GetConfigurationValue<boolean>('friend_list.select_all.enabled', true) !== false;
+        isOnlineExpanded && filteredOnlineFriends.length >= GetConfigurationValue<number>('friend_list.select_all.minimum', 5) && GetConfigurationValue<boolean>('friend_list.select_all.enabled', true) !== false;
     // AIR row order: the friends header (row 0), its friends when open, the offline header, its friends when open.
     const offlineHeaderRow = 1 + (isOnlineExpanded ? filteredOnlineFriends.length : 0);
     const friendSearchPendingRef = useRef(false);
@@ -268,6 +275,7 @@ export const FriendsListView: FC<{}> = (props) => {
             <>
                 <DraggableWindow
                     uniqueKey="octane-friends"
+                    handheldSheet
                     handleSelector=".hfl-titlebar"
                     windowPosition={DraggableWindowPosition.TOP_LEFT}
                     offsetLeft={110}

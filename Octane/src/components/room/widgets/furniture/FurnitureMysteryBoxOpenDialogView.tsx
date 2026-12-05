@@ -1,6 +1,5 @@
 import {
     CancelMysteryBoxWaitMessageEvent,
-    GetSessionDataManager,
     GotMysteryBoxPrizeMessageEvent,
     MysteryBoxWaitingCanceledMessageComposer,
     ShowMysteryBoxWaitMessageEvent
@@ -9,9 +8,12 @@ import { FC, useState } from 'react';
 import { LocalizeText, SendMessageComposer } from '../../../../api';
 import { Button, Flex, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Text } from '../../../../common';
 import { LayoutPrizeProductImageView } from '../../../../common/layout/LayoutPrizeProductImageView';
-import { useMessageEvent } from '../../../../hooks';
+import { useMessageEvent, useUserDataSnapshot } from '../../../../hooks';
 import '../../../../css/room/FurniWindowsBAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldMysteryBoxView } from './handheld/HandheldMysteryBoxView';
 
 interface FurnitureMysteryBoxOpenDialogViewProps {
     ownerId: number;
@@ -32,6 +34,8 @@ export const FurnitureMysteryBoxOpenDialogView: FC<FurnitureMysteryBoxOpenDialog
     const { ownerId = -1 } = props;
     const [mode, setMode] = useState<ViewMode>(ViewMode.HIDDEN);
     const [prizeData, setPrizeData] = useState<PrizeData>(undefined);
+    const isHandheld = useIsHandheld();
+    const { userId: sessionUserId } = useUserDataSnapshot();
 
     const close = () => {
         if (mode === ViewMode.WAITING) SendMessageComposer(new MysteryBoxWaitingCanceledMessageComposer(ownerId));
@@ -54,13 +58,26 @@ export const FurnitureMysteryBoxOpenDialogView: FC<FurnitureMysteryBoxOpenDialog
         setMode(ViewMode.PRIZE);
     });
 
-    const isOwner = GetSessionDataManager().userId === ownerId;
+    const isOwner = sessionUserId === ownerId;
 
     if (mode === ViewMode.HIDDEN) return null;
 
+    if (isHandheld) {
+        if (mode === ViewMode.PRIZE && !prizeData) return null;
+
+        return (
+            <HandheldMysteryBoxView
+                prize={prizeData ? <LayoutPrizeProductImageView classId={prizeData.classId} productType={prizeData.contentType} /> : null}
+                role={isOwner ? 'owner' : 'other'}
+                waiting={mode === ViewMode.WAITING}
+                onClose={close}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-mysterybox-dialog octane-furni-mysterybox" theme="primary-slim">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-mysterybox-dialog octane-furni-mysterybox" theme="primary-slim">
                 <OctaneCardHeaderView
                     headerText={
                         mode === ViewMode.WAITING ? LocalizeText(`mysterybox.dialog.${isOwner ? 'owner' : 'other'}.title`) : LocalizeText('mysterybox.reward.title')

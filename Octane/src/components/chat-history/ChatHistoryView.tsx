@@ -1,8 +1,10 @@
 import { AddLinkEventTracker, GetSessionDataManager, ILinkEventTracker, RemoveLinkEventTracker } from '@octane/renderer';
 import { FC, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatEntryType, IChatEntry, LocalizeText, localizeWithFallback } from '../../api';
-import { useChatHistory, useIgnoredUsersSnapshot, useNotification } from '../../hooks';
+import { useChatHistory, useIgnoredUsersSnapshot, useNotificationActions, useUserDataSnapshot } from '../../hooks';
+import { useHandheldKeyboardInset, useHandheldLayout } from '../../hooks/handheld/useHandheldLayout';
 import { ChatHistoryBubbleView } from './ChatHistoryBubbleView';
+import { HandheldChatHistoryView } from './HandheldChatHistoryView';
 import { BaseButton } from '../../common/BaseButton';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
 import { Hint } from '../../common/Tooltip';
@@ -16,11 +18,15 @@ export const canIgnoreFromHistory = (entry: Pick<IChatEntry, 'type' | 'webId'>, 
 
 export const ChatHistoryView: FC<{}> = (props) => {
     const [isVisible, setIsVisible] = useState(false);
-    const { chatHistory = [] } = useChatHistory();
+    const { chatHistory = [] } = useChatHistory('chatHistory');
     const ignoredUserIds = useIgnoredUsersSnapshot();
-    const { showConfirm = null } = useNotification();
+    const { userId: ownUserId } = useUserDataSnapshot();
+    const { showConfirm = null } = useNotificationActions();
     const elementRef = useRef<HTMLDivElement>(null);
     const prevChatLength = useRef<number>(0);
+    const handheldLayout = useHandheldLayout();
+    const isHandheld = handheldLayout.active;
+    const keyboardInset = useHandheldKeyboardInset();
 
     const filteredChatHistory = useMemo(() => [...chatHistory], [chatHistory]);
 
@@ -34,6 +40,22 @@ export const ChatHistoryView: FC<{}> = (props) => {
             prevChatLength.current = filteredChatHistory.length;
         }
     }, [filteredChatHistory, isVisible]);
+
+    // Phone layout: the history ends above the chat line, which rises with the on-screen keyboard; the latest
+    // lines stay in view when the keyboard opens or closes.
+    useEffect(() => {
+        if (!isHandheld || !isVisible || !elementRef.current) return;
+
+        const element = elementRef.current;
+
+        element.scrollTo({ top: element.scrollHeight });
+
+        // The phone list lays out lines off screen lazily (content-visibility), so the height can still grow once the last
+        // lines are drawn: one more step to the end on the next frame.
+        const frame = requestAnimationFrame(() => element.scrollTo({ top: element.scrollHeight }));
+
+        return () => cancelAnimationFrame(frame);
+    }, [isHandheld, isVisible, keyboardInset]);
 
     useEffect(() => {
         const linkTracker: ILinkEventTracker = {
@@ -76,8 +98,20 @@ export const ChatHistoryView: FC<{}> = (props) => {
 
     if (!isVisible) return null;
 
-    const ownUserId = GetSessionDataManager().userId;
     const ignoreLabel = localizeWithFallback('chat.ignore_user.confirm.title', 'Ignore user');
+
+    if (isHandheld) {
+        return (
+            <HandheldChatHistoryView
+                canIgnore={(entry) => canIgnoreFromHistory(entry, ownUserId, ignoredUserIds)}
+                entries={filteredChatHistory}
+                landscape={handheldLayout.orientation === 'landscape'}
+                scrollRef={elementRef}
+                onClose={() => setIsVisible(false)}
+                onIgnore={ignoreFromHistory}
+            />
+        );
+    }
 
     return (
         <NativeTextTree>

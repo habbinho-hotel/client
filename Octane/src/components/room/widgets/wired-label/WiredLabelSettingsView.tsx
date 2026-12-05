@@ -7,6 +7,9 @@ import { wiredLabelCss } from './WiredLabelBubbleView';
 import { Checkbox } from '../../../../common/Checkbox';
 import '../../../../css/room/RoomWidgetsSweepAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldWiredLabelSettingsView } from './HandheldWiredLabelSettingsView';
 
 const COLOR_NAMES = [ 'blue', 'teal', 'green', 'gold', 'orange', 'red', 'purple', 'charcoal' ];
 const COLOR_FALLBACKS = [ 'Blue', 'Teal', 'Green', 'Gold', 'Orange', 'Red', 'Purple', 'Charcoal' ];
@@ -37,9 +40,36 @@ export const WiredLabelSettingsView: FC<WiredLabelSettingsViewProps> = ({ label,
         onClose();
     };
 
+    const isHandheld = useIsHandheld();
+
+    if (isHandheld) {
+        return (
+            <HandheldWiredLabelSettingsView
+                alwaysOpen={everyone && alwaysOpen}
+                canAlwaysOpen={everyone}
+                colorIndex={colorIndex}
+                colors={COLOR_NAMES.map((name, index) => ({
+                    index,
+                    label: localizeWithFallback(`widget.furniture_label.settings.color.${ name }`, COLOR_FALLBACKS[index]),
+                    css: wiredLabelCss(WIRED_LABEL_COLORS[index])
+                }))}
+                visibility={visibility}
+                visibilityOptions={[
+                    { value: WIRED_LABEL_VISIBILITY_EVERYONE, label: localizeWithFallback('widget.furniture_label.settings.visibility.everyone', 'Everyone') },
+                    { value: WIRED_LABEL_VISIBILITY_WIRED_INSPECTORS, label: localizeWithFallback('widget.furniture_label.settings.visibility.wired', 'Users with Wired inspection rights') }
+                ]}
+                onAlwaysOpen={setAlwaysOpen}
+                onClose={onClose}
+                onColor={setColorIndex}
+                onSave={save}
+                onVisibility={(value) => setVisibility(value === WIRED_LABEL_VISIBILITY_EVERYONE ? WIRED_LABEL_VISIBILITY_EVERYONE : WIRED_LABEL_VISIBILITY_WIRED_INSPECTORS)}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-wired-label-settings" theme="primary-slim">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-wired-label-settings" theme="primary-slim">
                 <OctaneCardHeaderView headerText={localizeWithFallback('widget.furniture_label.settings.title', 'Label settings')} onCloseClick={onClose} />
                 <OctaneCardContentView gap={2}>
                     <Text bold className="octane-wired-label-settings__heading">{localizeWithFallback('widget.furniture_label.settings.color', 'Label color')}</Text>

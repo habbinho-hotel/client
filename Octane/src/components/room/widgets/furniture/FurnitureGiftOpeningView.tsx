@@ -5,6 +5,9 @@ import { Button, Column, LayoutGiftTagView, LayoutImage, OctaneCardContentView, 
 import { useCatalogUiState, useFurniturePresentWidget, useInventoryFurni } from '../../../../hooks';
 import '../../../../css/room/FurniWindowsBAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldGiftOpeningView } from './handheld/HandheldGiftOpeningView';
 
 export const FurnitureGiftOpeningView: FC<{}> = (props) => {
     const {
@@ -23,8 +26,9 @@ export const FurnitureGiftOpeningView: FC<{}> = (props) => {
         openPresent = null,
         onClose = null
     } = useFurniturePresentWidget();
-    const { groupItems = [] } = useInventoryFurni();
+    const { groupItems = [] } = useInventoryFurni('groupItems');
     const { setGiftReceiver = null } = useCatalogUiState();
+    const isHandheld = useIsHandheld();
 
     if (objectId === -1) return null;
 
@@ -41,9 +45,32 @@ export const FurnitureGiftOpeningView: FC<{}> = (props) => {
         CreateLinkEvent(`catalog/open/${CatalogPageName.GIFT_SHOP}`);
     };
 
+    const title = LocalizeText(senderName ? 'widget.furni.present.window.title_from' : 'widget.furni.present.window.title', ['name'], [senderName]);
+
+    if (isHandheld) {
+        return (
+            <HandheldGiftOpeningView
+                imageUrl={imageUrl}
+                isOwnerOfFurniture={isOwnerOfFurniture}
+                opened={placedItemId > -1}
+                placedInRoom={placedInRoom}
+                senderFigure={senderFigure}
+                senderName={senderName}
+                text={text}
+                title={title}
+                trustedSender={trustedSender}
+                onClose={onClose}
+                onGiveBack={giveGiftBack}
+                onKeepInInventory={null}
+                onOpen={openPresent}
+                onPlace={() => place(placedItemId)}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-gift-opening octane-furni-gift-opening" theme="primary-slim">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-gift-opening octane-furni-gift-opening" theme="primary-slim">
                 <OctaneCardHeaderView
                     headerText={LocalizeText(
                         senderName ? 'widget.furni.present.window.title_from' : 'widget.furni.present.window.title',

@@ -1,15 +1,17 @@
 import { AddLinkEventTracker, ILinkEventTracker, RemoveLinkEventTracker } from '@octane/renderer';
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FaBars, FaCog } from 'react-icons/fa';
-import { CatalogType, GetConfigurationValue, LocalizeShortNumber, LocalizeText, localizeWithFallback, SanitizeHtml } from '../../api';
+import { CatalogType, GetConfigurationValue, isBuildersClubEnabled, LocalizeShortNumber, LocalizeText, localizeWithFallback, SanitizeHtml } from '../../api';
 import { LayoutCurrencyIcon, OctaneCardContentView, OctaneCardHeaderView, OctaneCardTabsItemView, OctaneCardTabsView, OctaneCardView } from '../../common';
 import { BaseButton } from '../../common/BaseButton';
+import { DraggableWindow } from '../../common/draggable-window/DraggableWindow';
 import { CssNativeText } from '../../common/native-text/CssNativeText';
 import { ToggleButton } from '../../common/ToggleButton';
 import { CatalogEffectsHost, useCatalogActions, useCatalogData, useCatalogUiState, useHasPermission, usePurse } from '../../hooks';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
 import { CatalogStudioProvider } from './admin/studio/CatalogStudioProvider';
 import { CatalogAdminProvider, useCatalogAdmin } from './CatalogAdminContext';
-import { getCatalogHeaderDescription } from './catalogLocalization.helpers';
+import { getCatalogHeaderDescription, getCatalogHeaderTextKey } from './catalogLocalization.helpers';
 import { parseCatalogTabLabel, useCatalogWindowWidth } from './useCatalogWindowWidth';
 import { CatalogAdminManagerView } from './views/admin/CatalogAdminManagerView';
 import { CatalogAdminOfferEditView } from './views/admin/CatalogAdminOfferEditView';
@@ -18,6 +20,7 @@ import { CatalogLoadingStateView } from './views/CatalogLoadingStateView';
 import { CatalogBuildersClubStatusView } from './views/catalog-header/CatalogBuildersClubStatusView';
 import { CatalogIconView } from './views/catalog-icon/CatalogIconView';
 import { CatalogGiftView } from './views/gift/CatalogGiftView';
+import { HandheldCatalogView } from './views/handheld/HandheldCatalogView';
 import { CatalogBreadcrumbView } from './views/navigation/CatalogBreadcrumbView';
 import { CatalogNavigationView } from './views/navigation/CatalogNavigationView';
 import { CatalogSearchView } from './views/page/common/CatalogSearchView';
@@ -33,7 +36,7 @@ const CatalogViewInner: FC<{}> = () => {
         navigationHidden = false,
         setNavigationHidden = null,
         activeNodes = [],
-        setSearchResult = null,
+        pageId: openPageId = -1,
         currentType = CatalogType.NORMAL
     } = useCatalogUiState();
     const {
@@ -41,6 +44,8 @@ const CatalogViewInner: FC<{}> = () => {
         openPageByName = null,
         openPageByOfferId = null,
         activateNode = null,
+        endCatalogSearch = null,
+        getNodeById = null,
         openCatalogByType = null,
         toggleCatalogByType = null,
         retryCurrentPage = null
@@ -53,20 +58,36 @@ const CatalogViewInner: FC<{}> = () => {
     const hideNavigation = useCallback(() => setNavigationHidden?.(true), [setNavigationHidden]);
 
     const isMod = useHasPermission('acc_catalogfurni');
+    // Phone layout: the catalogue is one screen at a time (list of pages, then the page) instead of tabs and a tree.
+    const isHandheld = useIsHandheld();
     // AIR's Builders Club warehouse has its own title and no tab row: its pages are listed on the left only.
     const isBuilder = currentType === CatalogType.BUILDER;
+    const headerTextKey = getCatalogHeaderTextKey(currentPage?.layoutCode);
+    const catalogTitle = isBuilder ? localizeWithFallback('builder.catalog.title', 'The Builders Club Warehouse') : LocalizeText('catalog.title');
     const adminToggle = <FaCog className={`text-[10px] ${adminMode ? 'animate-spin' : ''}`} style={adminMode ? { animationDuration: '3s' } : {}} />;
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-    const { purse = null } = usePurse();
+    const { purse = null } = usePurse('purse');
     const displayedCurrencies = GetConfigurationValue<number[]>('system.currency.types', []);
     const activeCatalogNode = activeNodes?.[activeNodes.length - 1] ?? null;
-    const buildersClubEnabled = GetConfigurationValue<boolean>('buildersclub.enabled', GetConfigurationValue<boolean>('toolbar.buildersclub.enabled', true));
+    // A search leaves no node active (CatalogNavigator.filter); the tab of the page still open stays selected in the strip.
+    const searchTab = useMemo(() => {
+        if (!searchResult || activeNodes?.length || !rootNode || openPageId <= -1) return null;
+
+        let node = getNodeById?.(openPageId, rootNode) ?? null;
+
+        while (node?.parent && node.parent !== rootNode) node = node.parent;
+
+        return node;
+    }, [searchResult, activeNodes, rootNode, openPageId, getNodeById]);
+    const buildersClubEnabled = isBuildersClubEnabled();
     // Strip technical suffixes like "(BC)" or "(Hot)" but keep the
     // pageId hint the gameserver appends when the viewer has
     // ACC_CATALOG_IDS - that's a pure-numeric "(6)" trailer.
     const stripSwfTabSuffix = (label: string) => (label || '').replace(/\s*\(\D[^)]*\)\s*$/g, '').trim();
     const getSwfTabLabel = (label: string) => stripSwfTabSuffix(parseCatalogTabLabel(label).name);
     const tabsShellRef = useRef<HTMLDivElement>(null);
+    // AIR draws the top tabs as labels only; a hotel can add each page's icon in front of its name.
+    const showTabIcons = GetConfigurationValue<boolean>('catalog.tab.icons', false);
 
     const visibleRootTabCount = useMemo(() => {
         if (!rootNode?.children?.length) return 0;
@@ -163,7 +184,27 @@ const CatalogViewInner: FC<{}> = () => {
 
     return (
         <>
-            {isVisible && (
+            {isVisible && isHandheld && (
+                <DraggableWindow handheldSheet uniqueKey="catalog">
+                    <HandheldCatalogView
+                        activeNodes={activeNodes}
+                        adminMode={adminMode}
+                        canAdmin={isMod}
+                        currentPage={currentPage}
+                        isBusy={isBusy}
+                        renderPage={() => GetCatalogLayout(currentPage, hideNavigation)}
+                        rootNode={rootNode}
+                        searchResult={searchResult}
+                        title={isBusy ? LocalizeText('generic.loading') || 'Loading...' : catalogTitle}
+                        useTabs={!isBuilder}
+                        onAdminMode={setAdminMode}
+                        onClose={() => setIsVisible(false)}
+                    >
+                        {(isBusy || catalogLoadError) && <CatalogLoadingStateView error={catalogLoadError} onRetry={retryCurrentPage} />}
+                    </HandheldCatalogView>
+                </DraggableWindow>
+            )}
+            {isVisible && !isHandheld && (
                 <OctaneCardView
                     classNames={['octane-catalog-window']}
                     dragStyle={catalogWindowStyle}
@@ -224,15 +265,17 @@ const CatalogViewInner: FC<{}> = () => {
                                     return (
                                         <OctaneCardTabsItemView
                                             key={`${child.pageId}-${child.pageName}-${index}`}
-                                            isActive={child.isActive}
+                                            isActive={child.isActive || child === searchTab}
                                             title={child.localization}
                                             onClick={() => {
-                                                if (searchResult) setSearchResult(null);
+                                                // The tab ends the search and opens itself, not the page open before the search.
+                                                if (searchResult) endCatalogSearch(false);
 
                                                 activateNode(child);
                                             }}
                                         >
                                             <div className="flex items-center gap-1">
+                                                {showTabIcons && <CatalogIconView icon={child.iconId} className="octane-catalog-tab-icon" />}
                                                 <span className="octane-catalog-tab-label">
                                                     <CssNativeText
                                                         colorKey={child.isActive}
@@ -289,7 +332,9 @@ const CatalogViewInner: FC<{}> = () => {
                                                           ['count', 'needle'],
                                                           [String(searchResult.offers.length), searchResult.searchValue]
                                                       )
-                                                    : getCatalogHeaderDescription(currentPage?.layoutCode, currentPage?.localization)
+                                                    : headerTextKey
+                                                      ? LocalizeText(headerTextKey)
+                                                      : getCatalogHeaderDescription(currentPage?.layoutCode, currentPage?.localization)
                                             )
                                         }}
                                     />
@@ -305,7 +350,7 @@ const CatalogViewInner: FC<{}> = () => {
                                         <CatalogSearchView />
                                     </div>
                                     <div className="octane-catalog-navigation-shell">
-                                        {activeNodes && activeNodes.length > 0 && <CatalogNavigationView node={activeNodes[0]} catalogType={currentType} />}
+                                        {(searchResult || activeNodes?.length > 0) && <CatalogNavigationView node={activeNodes?.[0] ?? null} catalogType={currentType} />}
                                     </div>
                                 </div>
                             )}

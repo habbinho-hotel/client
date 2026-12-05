@@ -3,13 +3,16 @@ import { FC, useState } from 'react';
 import { localizeWithFallback } from '../../../../api';
 import { WIRED_LINK_FALLBACKS } from '../../../../api/wired/WiredLink';
 import { OctaneCardContentView, OctaneCardHeaderView, OctaneCardView } from '../../../../common';
-import { useNotification } from '../../../../hooks';
+import { useNotificationActions } from '../../../../hooks';
 import { deleteWiredLinkNetwork, renameWiredLinkNetwork, visitWiredLinkRoom } from '../../../../hooks/rooms/widgets/useWiredLinkActions';
 import { useWiredLinkStore } from '../../../../hooks/rooms/widgets/useWiredLinkState';
 import { WiredLinkAction, WiredLinkColumn, WiredLinkTable } from './WiredLinkTable';
 import { BaseButton } from '../../../../common/BaseButton';
 import '../../../../css/room/RoomWidgetsSweepAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldWiredLinkConnections } from './HandheldWiredLinkViews';
 
 /**
  * AIR WiredLinkConnectionsView (wired_link_connections_view_xml): the Links of one network in every room (room
@@ -22,7 +25,8 @@ const WiredLinkConnectionsWindow: FC<{ networkId: string }> = ({ networkId }) =>
     const connections = useWiredLinkStore(state => state.connections);
     const renameCount = useWiredLinkStore(state => state.renameCount);
     const closeConnections = useWiredLinkStore(state => state.closeConnections);
-    const { showConfirm } = useNotification();
+    const { showConfirm } = useNotificationActions();
+    const isHandheld = useIsHandheld();
     const [ nameDraft, setNameDraft ] = useState({ seq: -1, text: '' });
     const nameInput = (nameDraft.seq === renameCount) ? nameDraft.text : networkName;
     const loading = connections?.loading ?? false;
@@ -68,9 +72,35 @@ const WiredLinkConnectionsWindow: FC<{ networkId: string }> = ({ networkId }) =>
         ? localizeWithFallback('wiredlink.loading.connections', 'Loading connected rooms...')
         : (errorCode ? localizeWithFallback(`wiredlink.error.${ errorCode }`, WIRED_LINK_FALLBACKS[`wiredlink.error.${ errorCode }`] ?? '') : '');
 
+    if(isHandheld)
+    {
+        return (
+            <HandheldWiredLinkConnections
+                emptyText={ loading ? '' : localizeWithFallback('wiredlink.empty.connections', '') }
+                hint={ localizeWithFallback('wiredlink.connections.hint', '') }
+                isError={ !!errorCode }
+                nameInput={ nameInput }
+                rows={ rows.map(connection => ({
+                    id: `${ connection.roomId }:${ connection.furniId }`,
+                    roomName: connection.roomName,
+                    roomId: connection.roomId,
+                    furniId: connection.furniId,
+                    receiveLocal: connection.receiveLocal,
+                    onVisit: () => visitWiredLinkRoom(connection.roomId)
+                })) }
+                statusText={ statusText }
+                title={ localizeWithFallback('wiredlink.connections.title', `Connected rooms: ${ networkName }`, [ 'name' ], [ networkName ]) }
+                onClose={ closeConnections }
+                onDelete={ requestDelete }
+                onName={ text => setNameDraft({ seq: renameCount, text }) }
+                onRename={ () => renameWiredLinkNetwork(networkId, nameInput) }
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-wired-link-connections w-[660px]" theme="primary-slim" uniqueKey="wired-link-connections">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-wired-link-connections w-[660px]" theme="primary-slim" uniqueKey="wired-link-connections">
                 <OctaneCardHeaderView headerText={ localizeWithFallback('wiredlink.connections.title', `Connected rooms: ${ networkName }`, [ 'name' ], [ networkName ]) } onCloseClick={ closeConnections } />
                 <OctaneCardContentView gap={ 2 }>
                     <WiredLinkTable bodyClassName="h-[150px]" columns={ columns } emptyText={ loading ? '' : localizeWithFallback('wiredlink.empty.connections', '') } getCell={ getCell } getRowId={ connection => `${ connection.roomId }:${ connection.furniId }` } rows={ rows } />

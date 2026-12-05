@@ -1,7 +1,6 @@
 import {
     AddLinkEventTracker,
     CreateLinkEvent,
-    GetSessionDataManager,
     ILinkEventTracker,
     QuestMessageData,
     RemoveLinkEventTracker
@@ -9,11 +8,14 @@ import {
 import { FC, useCallback, useEffect, useState } from 'react';
 import { localizeWithFallback } from '../../api';
 import { Button, DraggableWindowPosition, Text } from '../../common';
-import { useQuests, useSeasonalCalendar } from '../../hooks';
+import { useQuests, useSeasonalCalendar, useUserDataSnapshot } from '../../hooks';
 import { OctaneCard } from '../../layout';
 import { QuestEntryView } from './QuestEntryView';
 import { BaseButton } from '../../common/BaseButton';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { DraggableWindow } from '../../common/draggable-window';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldQuestsView } from './HandheldQuestsView';
 
 /**
  * The official Quests window (512x448): one row per campaign with the current quest, plus the HC
@@ -22,10 +24,19 @@ import { NativeTextTree } from '../../common/native-text/NativeTextTree';
 export const QuestsView: FC<{}> = () => {
     const [isVisible, setIsVisible] = useState(false);
     const [detailsQuest, setDetailsQuest] = useState<QuestMessageData>(null);
-    const { quests = [], openRequests = 0, trackedQuest = null, requestQuests = null, acceptQuest = null, rejectQuest = null } = useQuests();
+    const { quests = [], openRequests = 0, trackedQuest = null, requestQuests = null, acceptQuest = null, rejectQuest = null } = useQuests(
+        'quests',
+        'openRequests',
+        'trackedQuest',
+        'requestQuests',
+        'acceptQuest',
+        'rejectQuest'
+    );
     const { enabled: seasonalCalendarEnabled = false, toggle: toggleSeasonalCalendar = null } = useSeasonalCalendar();
 
-    const hasClub = GetSessionDataManager().clubLevel > 0;
+    const { clubLevel } = useUserDataSnapshot();
+    const hasClub = clubLevel > 0;
+    const isHandheld = useIsHandheld();
 
     const show = useCallback(() => {
         setIsVisible(true);
@@ -122,11 +133,40 @@ export const QuestsView: FC<{}> = () => {
         [rejectQuest]
     );
 
+    // Phone layout: one sheet in the phone's own look; the details window is a page of it (beside the list on its side).
+    if (isHandheld) {
+        if (!isVisible && !detailsQuest) return null;
+
+        return (
+            <DraggableWindow handheldSheet uniqueKey="quests">
+                <HandheldQuestsView
+                    hasClub={hasClub}
+                    quests={quests}
+                    selected={detailsQuest}
+                    onAccept={onAccept}
+                    onBack={() => {
+                        // Opened on a quest alone (quests/details): Back shows the list, as the desktop list would be.
+                        if (!isVisible) show();
+                        setDetailsQuest(null);
+                    }}
+                    onClose={() => {
+                        setIsVisible(false);
+                        setDetailsQuest(null);
+                    }}
+                    onGetHc={() => CreateLinkEvent('catalog/open/hc_membership')}
+                    onOpenCatalog={(pageName) => CreateLinkEvent(`catalog/open/${pageName}`)}
+                    onReject={onReject}
+                    onSelect={setDetailsQuest}
+                />
+            </DraggableWindow>
+        );
+    }
+
     return (
         <NativeTextTree>
             <>
                 {isVisible && (
-                    <OctaneCard className="octane-quests" uniqueKey="quests" windowPosition={DraggableWindowPosition.TOP_CENTER} offsetTop={-30}>
+                    <OctaneCard className="octane-quests" handheldSheet uniqueKey="quests" windowPosition={DraggableWindowPosition.TOP_CENTER} offsetTop={-30}>
                         <OctaneCard.Header headerText={localizeWithFallback('quests.list.caption', 'Quests')} onCloseClick={() => setIsVisible(false)} />
                         <OctaneCard.Content className="octane-quests-content">
                             <div className="octane-quests-list">

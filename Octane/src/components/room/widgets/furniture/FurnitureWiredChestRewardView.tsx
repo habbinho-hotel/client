@@ -6,6 +6,9 @@ import { useRoom } from '../../../../hooks';
 import { IWiredRewardReceipt, useWiredRewardStore, WIRED_REWARD_MAX_OPEN } from '../../../../hooks/rooms/widgets/wiredRewardStore';
 import '../../../../css/room/FurniWindowsCAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldWiredChestRewardView } from './handheld/HandheldFurniBoxViews';
 
 /** AIR RewardNotificationView: the frame is 276 px wide. */
 const REWARD_WIDTH = 276;
@@ -46,6 +49,14 @@ const EarningsText: FC = () =>
     );
 };
 
+/** AIR onClickNode: coins open the earnings window, furni the inventory. */
+const openNode = (node: IWiredTradeNode) => CreateLinkEvent(node.type === WIRED_TRADE_NODE_COINS ? 'habboUI/open/vault' : 'inventory/show');
+
+const nodePicture = (node: IWiredTradeNode, size: number) =>
+    node.type === WIRED_TRADE_NODE_FURNI && node.itemType
+        ? <img alt="" width={ size } height={ size } src={ ProductImageUtility.getProductImageUrl(node.itemType.isWallItem ? FurnitureType.WALL : FurnitureType.FLOOR, node.itemType.typeId, node.itemType.legacyPosterId) } />
+        : <LayoutCurrencyIcon type={ -1 } />;
+
 const RewardWindow: FC<{ receipt: IWiredRewardReceipt; index: number; onClose: () => void }> = ({ receipt, index, onClose }) =>
 {
     const title = localizeWithFallback('wiredrewards.title', 'Rewards');
@@ -53,7 +64,7 @@ const RewardWindow: FC<{ receipt: IWiredRewardReceipt; index: number; onClose: (
 
     return (
         <NativeTextTree>
-            <OctaneCardView theme="primary-slim" className="octane-wired-chest-reward" uniqueKey={ `wired-reward-${ receipt.id }` } offsetLeft={ offset } offsetTop={ offset } style={ { width: REWARD_WIDTH } }>
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} theme="primary-slim" className="octane-wired-chest-reward" uniqueKey={ `wired-reward-${ receipt.id }` } offsetLeft={ offset } offsetTop={ offset } style={ { width: REWARD_WIDTH } }>
                 <OctaneCardHeaderView headerText={ title } onCloseClick={ onClose } />
                 <OctaneCardContentView>
                     <Column gap={ 2 }>
@@ -62,10 +73,8 @@ const RewardWindow: FC<{ receipt: IWiredRewardReceipt; index: number; onClose: (
                             { receipt.nodes.map((node, position) =>
                                 // AIR onClickNode: coins open the earnings window, furni the inventory.
                                 <BaseButton key={ position } className="octane-wired-chest-reward-node" aria-label={ `${ node.amount }` }
-                                    onClick={ () => CreateLinkEvent(node.type === WIRED_TRADE_NODE_COINS ? 'habboUI/open/vault' : 'inventory/show') }>
-                                    { node.type === WIRED_TRADE_NODE_FURNI && node.itemType
-                                        ? <img alt="" width={ 40 } height={ 40 } src={ ProductImageUtility.getProductImageUrl(node.itemType.isWallItem ? FurnitureType.WALL : FurnitureType.FLOOR, node.itemType.typeId, node.itemType.legacyPosterId) } />
-                                        : <LayoutCurrencyIcon type={ -1 } /> }
+                                    onClick={ () => openNode(node) }>
+                                    { nodePicture(node, 40) }
                                     <Text bold>{ node.amount }</Text>
                                 </BaseButton>) }
                         </Flex>
@@ -78,6 +87,18 @@ const RewardWindow: FC<{ receipt: IWiredRewardReceipt; index: number; onClose: (
     );
 };
 
+/** On a phone one reward at a time, as a centred card: the newest open one, the others follow when it is closed. */
+const HandheldRewardCard: FC<{ receipt: IWiredRewardReceipt; more: number; onClose: () => void }> = ({ receipt, more, onClose }) => (
+    <HandheldWiredChestRewardView
+        earnings={ wiredRewardHasCredits(receipt.nodes) ? <EarningsText /> : null }
+        more={ more }
+        nodes={ receipt.nodes.map((node, position) => ({ key: String(position), amount: node.amount, label: `${ node.amount }`, picture: nodePicture(node, 40), onClick: () => openNode(node) })) }
+        okLabel={ localizeWithFallback('wiredrewards.ok', 'Yayy') }
+        text={ receipt.text || localizeWithFallback('wiredrewards.desc_default', 'Congratulations! You received some stuff :)') }
+        title={ localizeWithFallback('wiredrewards.title', 'Rewards') }
+        onClose={ onClose } />
+);
+
 /**
  * The reward popups of WiredTransactionSuccess (type 2), after AIR RewardNotificationController / RewardNotificationView:
  * every reward keeps its id, up to ten windows are open at once, a reward that opens by itself does, and the others
@@ -85,10 +106,11 @@ const RewardWindow: FC<{ receipt: IWiredRewardReceipt; index: number; onClose: (
  */
 export const FurnitureWiredChestRewardView: FC = () =>
 {
-    const { roomSession = null } = useRoom();
+    const { roomSession = null } = useRoom('roomSession');
     const roomId = roomSession?.roomId ?? -1;
     const receipts = useWiredRewardStore(state => state.receipts);
     const open = useWiredRewardStore(state => state.open);
+    const isHandheld = useIsHandheld();
 
     useEffect(() =>
     {
@@ -115,6 +137,15 @@ export const FurnitureWiredChestRewardView: FC = () =>
     }, []);
 
     if(roomId === -1) return null;
+
+    if(isHandheld)
+    {
+        const shown = [ ...open ].reverse().find(id => receipts[id]);
+
+        if(shown === undefined) return null;
+
+        return <HandheldRewardCard key={ shown } more={ open.filter(id => receipts[id]).length - 1 } receipt={ receipts[shown] } onClose={ () => useWiredRewardStore.getState().closeReward(shown) } />;
+    }
 
     return (
         <>

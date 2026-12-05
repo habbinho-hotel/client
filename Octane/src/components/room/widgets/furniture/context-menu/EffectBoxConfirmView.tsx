@@ -3,6 +3,9 @@ import { LocalizeText } from '../../../../../api';
 import { Button, Column, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Text } from '../../../../../common';
 import { NativeTextTree } from '../../../../../common/native-text/NativeTextTree';
 import { useRoom } from '../../../../../hooks';
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../../hooks/handheld/useHandheldLayout';
+import { HandheldEffectBoxConfirmView } from '../handheld/HandheldFurniConfirmViews';
 
 interface EffectBoxConfirmViewProps {
     objectId: number;
@@ -11,7 +14,8 @@ interface EffectBoxConfirmViewProps {
 
 export const EffectBoxConfirmView: FC<EffectBoxConfirmViewProps> = (props) => {
     const { objectId = -1, onClose = null } = props;
-    const { roomSession = null } = useRoom();
+    const { roomSession = null } = useRoom('roomSession');
+    const isHandheld = useIsHandheld();
 
     const useProduct = () => {
         roomSession.useMultistateItem(objectId);
@@ -19,9 +23,22 @@ export const EffectBoxConfirmView: FC<EffectBoxConfirmViewProps> = (props) => {
         onClose();
     };
 
+    if (isHandheld) {
+        return (
+            <HandheldEffectBoxConfirmView
+                cancelLabel={LocalizeText('generic.cancel')}
+                confirmLabel={LocalizeText('generic.ok')}
+                text={LocalizeText('effectbox.header.description')}
+                title={LocalizeText('effectbox.header.title')}
+                onCancel={onClose}
+                onConfirm={useProduct}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-use-product-confirmation">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-use-product-confirmation">
                 <OctaneCardHeaderView headerText={LocalizeText('effectbox.header.title')} onCloseClick={onClose} />
                 <OctaneCardContentView center>
                     <div className="flex gap-2">

@@ -1,10 +1,14 @@
-import { AddLinkEventTracker, GetSessionDataManager, ILinkEventTracker, RemoveLinkEventTracker } from '@octane/renderer';
+import { AddLinkEventTracker, CreateLinkEvent, GetSessionDataManager, ILinkEventTracker, RemoveLinkEventTracker } from '@octane/renderer';
 import { FC, KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { FaArrowLeft, FaCheckCircle, FaChevronRight, FaEnvelope, FaExclamationTriangle, FaEye, FaEyeSlash, FaIdBadge, FaInfoCircle, FaKey, FaShieldAlt, FaUserCog } from 'react-icons/fa';
 import { ClearRememberLogin, clearAccessToken, GetConfigurationValue, getAccessToken, LocalizeText, localizeWithFallback, localizeServerMessage } from '../../api';
 import { Button, LayoutAvatarImageView, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Text } from '../../common';
 import { BaseButton } from '../../common/BaseButton';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { HANDHELD_PAN_ONLY_SCALE } from '../../api/handheld/handheldWindowFit';
+import { DraggableWindow } from '../../common/draggable-window';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldAccountForm, HandheldUserAccountSettingsView } from './HandheldUserAccountSettingsView';
 
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
@@ -18,6 +22,8 @@ const MAX_USERNAME_LENGTH = 25;
 
 type FeedbackKind = 'error' | 'success';
 type Section = 'menu' | 'password' | 'email' | 'username';
+
+const isAccountSection = (value: string): value is Exclude<Section, 'menu'> => value === 'password' || value === 'email' || value === 'username';
 
 const passwordStrength = (value: string): { score: number; labelKey: string; color: string } =>
 {
@@ -53,6 +59,7 @@ export const UserAccountSettingsView: FC<{}> = () =>
     const [ showUsernamePassword, setShowUsernamePassword ] = useState(false);
     const [ submitting, setSubmitting ] = useState(false);
     const [ feedback, setFeedback ] = useState<{ kind: FeedbackKind; message: string } | null>(null);
+    const isHandheld = useIsHandheld();
 
     const session = useMemo(() =>
     {
@@ -107,6 +114,10 @@ export const UserAccountSettingsView: FC<{}> = () =>
                 switch(parts[1])
                 {
                     case 'show':
+                        // user-account-settings/show/<password|email|username> opens straight on that form.
+                        resetForm();
+                        setFeedback(null);
+                        setSection(isAccountSection(parts[2]) ? parts[2] : 'menu');
                         setIsVisible(true);
                         return;
                     case 'hide':
@@ -395,9 +406,124 @@ export const UserAccountSettingsView: FC<{}> = () =>
 
     if(!isVisible) return null;
 
+    // Phone layout: a sheet in the look of the phone settings, each form a page of it; the same state, checks and requests.
+    if(isHandheld)
+    {
+        const reveal = (shown: boolean, toggle: (update: (prev: boolean) => boolean) => void) => ({ shown, onToggle: () => toggle(prev => !prev) });
+        const currentPasswordField = (value: string, onChange: (value: string) => void, shown: boolean, toggle: (update: (prev: boolean) => boolean) => void) => ({
+            key: 'current',
+            label: localizeWithFallback('usersettings.field.current_password', "Current password"),
+            type: 'password' as const,
+            value,
+            autoComplete: 'current-password',
+            maxLength: MAX_PASSWORD_LENGTH,
+            reveal: reveal(shown, toggle),
+            onChange
+        });
+        const forms: Record<Exclude<Section, 'menu'>, HandheldAccountForm> = {
+            password: {
+                section: 'password',
+                title: localizeWithFallback('usersettings.menu.password.title', "Reset password"),
+                note: { tone: 'info', text: LocalizeText('usersettings.password.hint', [ 'count' ], [ MIN_PASSWORD_LENGTH.toString() ]) },
+                fields: [
+                    currentPasswordField(currentPassword, setCurrentPassword, showCurrent, setShowCurrent),
+                    {
+                        key: 'new',
+                        label: localizeWithFallback('usersettings.field.new_password', "New password"),
+                        type: 'password',
+                        value: newPassword,
+                        autoComplete: 'new-password',
+                        maxLength: MAX_PASSWORD_LENGTH,
+                        reveal: reveal(showNew, setShowNew),
+                        strength: newPassword.length > 0 ? { score: strength.score, label: strength.labelKey ? LocalizeText(strength.labelKey) : '' } : null,
+                        onChange: setNewPassword
+                    },
+                    {
+                        key: 'confirm',
+                        label: localizeWithFallback('usersettings.field.retype_password', "Re-enter your new password"),
+                        type: showNew ? 'text' : 'password',
+                        value: confirmPassword,
+                        autoComplete: 'new-password',
+                        maxLength: MAX_PASSWORD_LENGTH,
+                        invalid: confirmPassword.length > 0 && confirmPassword !== newPassword,
+                        ok: confirmPassword.length > 0 && confirmPassword === newPassword,
+                        onChange: setConfirmPassword
+                    }
+                ],
+                submitLabel: submitting ? localizeWithFallback('usersettings.btn.saving', "Saving…") : localizeWithFallback('usersettings.btn.save_password', "Save password"),
+                submitTone: 'primary',
+                onSubmit: () => submitPasswordChange()
+            },
+            email: {
+                section: 'email',
+                title: localizeWithFallback('usersettings.menu.email.title', "Change email"),
+                note: { tone: 'info', text: localizeWithFallback('usersettings.email.hint', "For your security, please confirm your current password before changing your account email.") },
+                fields: [
+                    currentPasswordField(emailCurrentPassword, setEmailCurrentPassword, showEmailPassword, setShowEmailPassword),
+                    {
+                        key: 'email',
+                        label: localizeWithFallback('usersettings.field.new_email', "New email address"),
+                        type: 'email',
+                        inputMode: 'email',
+                        value: newEmail,
+                        autoComplete: 'email',
+                        maxLength: MAX_EMAIL_LENGTH,
+                        placeholder: 'you@example.com',
+                        invalid: newEmail.length > 0 && !EMAIL_RE.test(newEmail),
+                        ok: newEmail.length > 0 && EMAIL_RE.test(newEmail),
+                        onChange: setNewEmail
+                    }
+                ],
+                submitLabel: submitting ? localizeWithFallback('usersettings.btn.saving', "Saving…") : localizeWithFallback('usersettings.btn.save_email', "Save email"),
+                submitTone: 'primary',
+                onSubmit: () => submitEmailChange()
+            },
+            username: {
+                section: 'username',
+                title: localizeWithFallback('usersettings.menu.username.title', "Change username"),
+                note: { tone: 'warn', text: localizeWithFallback('usersettings.username.hint', "Changing your name will log you out, and you'll only be able to rename yourself again after 30 days. Make sure your friends know your new name!") },
+                fields: [
+                    currentPasswordField(usernameCurrentPassword, setUsernameCurrentPassword, showUsernamePassword, setShowUsernamePassword),
+                    {
+                        key: 'username',
+                        label: localizeWithFallback('usersettings.field.new_username', "New username"),
+                        type: 'text',
+                        value: newUsername,
+                        autoComplete: 'off',
+                        maxLength: MAX_USERNAME_LENGTH,
+                        placeholder: 'NewName',
+                        invalid: newUsername.length > 0 && (!USERNAME_RE.test(newUsername) || newUsername === session.username),
+                        ok: newUsername.length > 0 && USERNAME_RE.test(newUsername) && newUsername !== session.username,
+                        hint: LocalizeText('usersettings.username.rules', [ 'min', 'max' ], [ MIN_USERNAME_LENGTH.toString(), MAX_USERNAME_LENGTH.toString() ]),
+                        onChange: setNewUsername
+                    }
+                ],
+                submitLabel: submitting ? localizeWithFallback('usersettings.btn.renaming', "Renaming…") : localizeWithFallback('usersettings.btn.rename', "Rename me"),
+                submitTone: 'danger',
+                onSubmit: () => submitUsernameChange()
+            }
+        };
+
+        return (
+            <DraggableWindow handheldSheet uniqueKey="user-account-settings">
+                <HandheldUserAccountSettingsView
+                    feedback={ feedback }
+                    figure={ session.figure }
+                    form={ section === 'menu' ? null : forms[section] }
+                    submitting={ submitting }
+                    username={ session.username }
+                    onBack={ () => { resetForm(); setSection('menu'); } }
+                    onClose={ close }
+                    onOpen={ (next) => { resetForm(); setSection(next); } }
+                    onSettings={ () => { close(); CreateLinkEvent('user-settings/show'); } }
+                />
+            </DraggableWindow>
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="user-account-settings-window min-w-0 w-[min(360px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)]" theme="primary-slim" uniqueKey="user-account-settings">
+            <OctaneCardView handheldScale={HANDHELD_PAN_ONLY_SCALE} className="user-account-settings-window min-w-0 w-[min(360px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)]" theme="primary-slim" uniqueKey="user-account-settings">
                 <OctaneCardHeaderView headerText={ localizeWithFallback('usersettings.title', "User Settings") } onCloseClick={ close } />
 
                 <div className="user-account-settings__hero relative flex items-center gap-3 px-3 py-2 bg-[linear-gradient(180deg,#5ba4c4_0%,#418db0_100%)] text-white">

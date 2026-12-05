@@ -23,14 +23,12 @@ import { compositeRetainedToOpaque, createRetainedBitmap, rasterizeAirLowNormalI
 import { air51AdvancedItalicOverhang, assertSafeRun, compositeLowNormalCoverage, compositeLowNormalRetainedCoverage, compositeNativeGlyph, compositeNormalCoverage, compositeNormalRetainedCoverage, compositeRetainedNativeGlyph, compositeRetainedUnderline, fillOpaque, finiteNumber, glyphRunCacheKey, lowNormalItalicOverhang, normalizeArgbColor, normalizeOpaqueColor, normalizeTextColor, prepareOccurrence, prepareRetainedOccurrence, rasterizeOccurrence, rasterizeRetainedOccurrence, requireNativeGlyph, swfGlyphHasInk } from './NativeTextRuns';
 import type { CachedGlyphRaster } from './NativeTextRuns';
 import { layoutNormalText, resolveLineMetrics, zonedLayoutCaches } from './NativeTextLayout';
-export type { TextPixelTarget, TextRenderStyle } from './NativeTextTypes';
 
-export { roundTiesEven, roundRationalTiesEven, quantizeAlphaMultiplier, premultiplyColor, blendComponent, buildComponentMaskInverse, clampByte, normalizeColor, air32DistanceToMask, normalSampleCountToDensity, assertFinite, roundTiesEvenInteger } from './NativeTextMath';
+export { roundTiesEven, roundRationalTiesEven, quantizeAlphaMultiplier, premultiplyColor, blendComponent, clampByte, normalizeColor, air32DistanceToMask, normalSampleCountToDensity, roundTiesEvenInteger } from './NativeTextMath';
 export { interpolateCsmTable, applyTextFieldControlsToCutoffs, resolveTextFieldCsm } from './NativeTextCsm';
-export { rasterizeAdfDistances, rasterizeGrayscaleAdfDistances, rasterizeAdfDistancesAtScale, rasterizeLineRectangle, makeEdge, rasterizePolygonRows, rasterizeEndpoint, rasterizeAxisLine, applyWindingSigns, rasterizeWindingLine, biasScanY, validate } from './NativeTextRaster';
-export { reduceLcdColor, air32ColorType, normalizeRgb, float32Bits, air32TransformAndFlattenImp1, air32FlattenedPathToLines, rasterizeImp1, transformAndFlattenImp1, flattenQuadratic, quadraticFlatness, midpoint, pointLineSquaredDistance, validateSetup, deriveAdvancedPixelSetup, deriveAdvancedRetainedSetup, decodeStandardAlignmentZones, fitStandardAlignmentZoneScale, setupStandardAlignmentZoneAxis, float32FromBits, air32GlyphRasterKey, setupAxis, finitePositive, parseImp1, asUint8Array, prepareNativeProfile, decodeBase64 } from './NativeTextGlyph';
-export { rasterizeNormalImp1, rasterizeAirLowNormalImp1, normalSampleMaskCount, transformLineCommands, rasterBounds, hasNonZeroWinding, validateRasterArguments, validateLowRasterArguments, validateLineOnlyImp1, createRetainedBitmap, compositeRetainedCoverage, setNormalRetainedCoverage, compositeRetainedToOpaque, normalizeOpaqueForeground, normalizeOpaqueBackground } from './NativeTextCompose';
-export { compositeNormalCoverage, compositeNormalRetainedCoverage, compositeLowNormalCoverage, compositeLowNormalRetainedCoverage, requireOpaqueNormalForeground, lowNormalItalicOverhang, air51AdvancedItalicOverhang, blendNormalOpaqueComponent, requireNativeGlyph, swfGlyphHasInk, prepareOccurrence, prepareRetainedOccurrence, rasterizeOccurrence, rasterizeRetainedOccurrence, compositeRetainedUnderline, glyphRunCacheKey, compositeNativeGlyph, compositeRetainedNativeGlyph, normalizeTextColor, normalizeArgbColor, fillOpaque, normalizeOpaqueColor, floorToTwips, roundToQuarterPixel, finiteNumber, assertSafeRun } from './NativeTextRuns';
+export { reduceLcdColor, float32Bits, flattenQuadratic, midpoint, pointLineSquaredDistance, float32FromBits, decodeBase64 } from './NativeTextGlyph';
+export { createRetainedBitmap, compositeRetainedCoverage, setNormalRetainedCoverage, compositeRetainedToOpaque } from './NativeTextCompose';
+export { swfGlyphHasInk, normalizeTextColor, normalizeArgbColor, normalizeOpaqueColor, floorToTwips, roundToQuarterPixel, finiteNumber } from './NativeTextRuns';
 export { layoutNormalText, resolveLineMetrics } from './NativeTextLayout';
 
 type ResolvedNativeOptions = ReturnType<typeof resolveOptions>;
@@ -454,7 +452,7 @@ export function renderAdvancedRetainedPass(
             height,
             options.padding + 2 + offsetX,
             options.padding + metrics.baseline + 1 + offsetY,
-            font.swfFont.alignmentZones == null ? Math.floor(layout.rawTextWidth * 4) / 4 : Math.ceil(layout.rawTextWidth),
+            font.swfFont.alignmentZones == null ? Math.floor(layout.rawTextWidth * 4) / 4 : quarterSampledLength(layout.textWidth),
             lineColor
         );
     for (let placement of layout.placements) {
@@ -538,4 +536,10 @@ export function prepareNativeBundle(bundle: NativeBundle) {
             coverage: bundle.coverage == null ? null : { ...bundle.coverage }
         })
     };
+}
+
+// AIR draws the underline with four horizontal samples per pixel: the last pixel is covered by the samples whose centre lies inside the line.
+export function quarterSampledLength(length: number) {
+    const whole = Math.floor(length);
+    return whole + Math.max(0, Math.ceil((length - whole) * 4 - 0.5)) / 4;
 }

@@ -5,6 +5,8 @@ import { useGroup } from '../../../../hooks';
 import { GroupColorChip } from '../GroupBadgeCreatorView';
 import { useGroupAlert } from '../GroupNativeAlertView';
 import { GroupBox, GroupButton, GroupSwatch, GroupText } from '../GroupNativeLayout';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldGroupColorsView } from '../handheld/HandheldGroupTabViews';
 
 interface GroupTabColorsViewProps {
     groupData: IGroupData;
@@ -18,8 +20,9 @@ const STEP_Y = 110;
 export const GroupTabColorsView: FC<GroupTabColorsViewProps> = (props) => {
     const { groupData = null, setGroupData = null, setCloseAction = null } = props;
     const [colors, setColors] = useState<number[]>(null);
-    const { groupCustomize = null } = useGroup();
+    const { groupCustomize = null } = useGroup('groupCustomize');
     const showAlert = useGroupAlert();
+    const isHandheld = useIsHandheld();
 
     const getGroupColor = (colorIndex: number) => {
         if (!groupCustomize || !colors) return '000000';
@@ -96,6 +99,17 @@ export const GroupTabColorsView: FC<GroupTabColorsViewProps> = (props) => {
     }, [setCloseAction, saveColors]);
 
     if (!colors) return null;
+
+    if (isHandheld)
+        return (
+            <HandheldGroupColorsView
+                colorHex={getGroupColor}
+                colors={colors}
+                customize={groupCustomize}
+                onReset={groupData.groupId > 0 ? () => setColors([...groupData.groupColors]) : undefined}
+                onSelect={selectColor}
+            />
+        );
 
     return (
         <div className="octane-group-native__step-body" style={{ top: STEP_Y }}>

@@ -13,6 +13,10 @@ import { Button, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Te
 import { useOctaneEvent, useRoom } from '../../../../hooks';
 import '../../../../css/room/RoomWidgetsSweepAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldFurniNoticeView } from '../furniture/handheld/HandheldFurniConfirmViews';
+import { HandheldPetBreedingConfirmView, HandheldPetBreedingSuccessView } from './HandheldPetBreedingView';
 
 interface BreedingRequest {
     nestId: number;
@@ -46,7 +50,8 @@ export const PetBreedingView: FC = () => {
     const [error, setError] = useState('');
     const [isSending, setIsSending] = useState(false);
     const [success, setSuccess] = useState<{ petName: string; rarity: number }>(null);
-    const { roomSession = null } = useRoom();
+    const { roomSession = null } = useRoom('roomSession');
+    const isHandheld = useIsHandheld();
 
     useOctaneEvent<RoomSessionConfirmPetBreedingEvent>(RoomSessionConfirmPetBreedingEvent.CONFIRM_PET_BREEDING, (event) => {
         setRequest({ nestId: event.nestId, pet1: event.pet1, pet2: event.pet2, rarities: event.rarityCategories ?? [] });
@@ -83,10 +88,20 @@ export const PetBreedingView: FC = () => {
         setSuccess({ petName, rarity: event.rarityCategory });
     });
 
+    if (success && isHandheld) {
+        return (
+            <HandheldPetBreedingSuccessView
+                petName={success.petName}
+                rarity={localizeWithFallback(`breedpets.nestbreeding.success.raritycategory.${success.rarity}`, '')}
+                onClose={() => setSuccess(null)}
+            />
+        );
+    }
+
     if (success) {
         return (
             <NativeTextTree>
-                <OctaneCardView className="octane-pet-breeding" theme="primary-slim">
+                <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-pet-breeding" theme="primary-slim">
                     <OctaneCardHeaderView headerText={localizeWithFallback('breedpets.nestbreeding.success.header', 'Breeding over')} onCloseClick={() => setSuccess(null)} />
                     <OctaneCardContentView center gap={2}>
                         <Text>{localizeWithFallback('breedpets.nestbreeding.success.title', 'You are now a proud owner of...')}</Text>
@@ -104,9 +119,21 @@ export const PetBreedingView: FC = () => {
     if (!request) {
         if (!error) return null;
 
+        if (isHandheld) {
+            return (
+                <HandheldFurniNoticeView
+                    buttonLabel={localizeWithFallback('generic.ok', 'OK')}
+                    testId="handheld-pet-breeding-error"
+                    text={error}
+                    title={localizeWithFallback('breedpets.confirmation.alert.title', 'Error!')}
+                    onClose={() => setError('')}
+                />
+            );
+        }
+
         return (
             <NativeTextTree>
-                <OctaneCardView className="octane-pet-breeding" theme="primary-slim">
+                <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-pet-breeding" theme="primary-slim">
                     <OctaneCardHeaderView headerText={localizeWithFallback('breedpets.confirmation.alert.title', 'Error!')} onCloseClick={() => setError('')} />
                     <OctaneCardContentView center gap={2}>
                         <Text center>{error}</Text>
@@ -139,9 +166,33 @@ export const PetBreedingView: FC = () => {
         SendMessageComposer(new ConfirmPetBreedingComposer(request.nestId, name, request.pet1.webId, request.pet2.webId));
     };
 
+    if (isHandheld) {
+        return (
+            <HandheldPetBreedingConfirmView
+                babyName={babyName}
+                chances={request.rarities.map((rarity, index) =>
+                    localizeWithFallback(`breedpets.confirmation.widget.raritycategory.${index + 1}`, `${rarity.chance}%`, ['percent'], [rarity.chance.toString()])
+                )}
+                error={error}
+                isSending={isSending}
+                maxNameLength={MAX_NAME_LENGTH}
+                parents={[request.pet1, request.pet2].map((pet, index) => ({
+                    key: `${index}-${pet.webId}`,
+                    figure: pet.figure,
+                    name: pet.name,
+                    level: localizeWithFallback('breedpets.widget.pet1.level', `Level ${pet.level}`, ['level'], [pet.level.toString()]),
+                    owner: pet.owner
+                }))}
+                onBabyName={setBabyName}
+                onBreed={breed}
+                onCancel={cancel}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-pet-breeding" theme="primary-slim">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-pet-breeding" theme="primary-slim">
                 <OctaneCardHeaderView headerText={localizeWithFallback('breedpets.confirmation.widget.title', 'Breeding Pets')} onCloseClick={cancel} />
                 <OctaneCardContentView gap={2} overflow="auto">
                     <Text small>{localizeWithFallback('breedpets.confirmation.widget.request', 'Do you want to breed these pets?')}</Text>

@@ -1,9 +1,10 @@
 import { InfiniteGrid } from '@layout/InfiniteGrid';
-import { GetRoomEngine, GetSessionDataManager, IRoomSession, RoomPreviewer, Vector3d } from '@octane/renderer';
+import { GetRoomEngine, GetSessionDataManager, IRoomSession, RoomEngineUseProductEvent, RoomPreviewer, Vector3d } from '@octane/renderer';
 import { FC, useEffect, useMemo, useState } from 'react';
 import { FaTrashAlt } from 'react-icons/fa';
 import {
     attemptItemPlacement,
+    DispatchMainEvent,
     DispatchUiEvent,
     FurniCategory,
     getGroupItemKey,
@@ -19,10 +20,14 @@ import { CatalogPostMarketplaceOfferEvent, DeleteItemConfirmEvent } from '../../
 import { useInventoryFurni, useInventoryUnseenTracker, useMarketplaceConfiguration, usePlayTestRestricted } from '../../../../hooks';
 import { OctaneButton } from '../../../../layout';
 import { InventoryCategoryEmptyView } from '../InventoryCategoryEmptyView';
+import { InventoryCategoryLoadingView } from '../InventoryCategoryLoadingView';
+import { isInventoryPetProduct } from '../../../../hooks/rooms/widgets/avatarInfo.products';
+import { HandheldInventoryAction, HandheldInventorySelectionView } from '../HandheldInventorySelectionView';
 import { InventoryFurnitureItemView } from './InventoryFurnitureItemView';
 import { BaseButton } from '../../../../common/BaseButton';
 import { Hint } from '../../../../common/Tooltip';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
 
 const attemptPlaceMarketplaceOffer = (groupItem: GroupItem, collectible = false) => {
     const item = groupItem.getLastItem();
@@ -53,9 +58,19 @@ export const InventoryFurnitureView: FC<{
 }> = (props) => {
     const { roomSession = null, roomPreviewer = null, filteredGroupItems = [], sectionGroupItems = null } = props;
     const [isVisible, setIsVisible] = useState(false);
-    const { groupItems = [], selectedItem = null, setSelectedItem = null, activate = null, deactivate = null } = useInventoryFurni();
+    const { groupItems = [], isLoaded = false, selectedItem = null, setSelectedItem = null, activate = null, deactivate = null } = useInventoryFurni(
+        'groupItems',
+        'isLoaded',
+        'selectedItem',
+        'setSelectedItem',
+        'activate',
+        'deactivate'
+    );
     const tabItems = sectionGroupItems ?? groupItems;
-    const { resetItems = null } = useInventoryUnseenTracker();
+    // Phone layout: a finger on the preview looks at the furni (and may scroll past it); it does not pick it up as a
+    // mouse press does. The place button is the way into the room there.
+    const isHandheld = useIsHandheld();
+    const { resetItems = null } = useInventoryUnseenTracker('resetItems');
     const playTestRestricted = usePlayTestRestricted();
     const { data: marketplaceConfiguration = null } = useMarketplaceConfiguration();
     const selectedCollectible = !!selectedItem && isCollectiblesMarketplaceEnabled(marketplaceConfiguration) && isMarketplaceCollectibleItem(selectedItem);
@@ -146,7 +161,113 @@ export const InventoryFurnitureView: FC<{
     }, []);
 
     if (!tabItems || !tabItems.length) {
+        if (!isLoaded) return <InventoryCategoryLoadingView />;
+
         return <InventoryCategoryEmptyView desc={LocalizeText('inventory.empty.desc')} title={LocalizeText('inventory.empty.title')} />;
+    }
+
+    const useSelectedProduct = () => {
+        const item = selectedItem?.getLastItem();
+
+        if (!item || !roomSession) return;
+
+        DispatchMainEvent(new RoomEngineUseProductEvent(RoomEngineUseProductEvent.USE_PRODUCT_FROM_INVENTORY, roomSession.roomId, -1, -1, item.ref, item.type));
+    };
+
+    // Phone layout: the grid, and under it (beside it on a phone held on its side) the chosen furni as a bar with
+    // "place in room"; its preview and the other actions (use, sell, delete) open from the bar.
+    if (isHandheld) {
+        const pageItems = filteredGroupItems.slice(currentPage * 200, (currentPage + 1) * 200);
+        const actions: HandheldInventoryAction[] = [];
+
+        if (selectedItem) {
+            if (!!roomSession?.isPrivateRoom && isInventoryPetProduct(selectedItem.category)) {
+                actions.push({
+                    key: 'use',
+                    label: LocalizeText('inventory.furni.use'),
+                    disabled: !selectedItem.getUnlockedCount() || playTestRestricted,
+                    onClick: useSelectedProduct
+                });
+            }
+
+            if (selectedItem.isSellable || selectedCollectible) {
+                actions.push({ key: 'sell', label: LocalizeText('inventory.marketplace.sell'), onClick: () => attemptPlaceMarketplaceOffer(selectedItem, selectedCollectible) });
+            }
+
+            actions.push({ key: 'delete', label: LocalizeText('generic.delete'), danger: true, onClick: () => attemptDeleteItem(selectedItem) });
+        }
+
+        return (
+            <NativeTextTree>
+                <div className="octane-handheld-inv__pane is-furni">
+                    <div className="octane-handheld-inv__gridbox">
+                        <InfiniteGrid<GroupItem>
+                            squareItems
+                            columnCount={6}
+                            columnGap={6}
+                            itemKey={getGroupItemKey}
+                            itemRender={(item) => <InventoryFurnitureItemView groupItem={item} isActive={item === selectedItem} onSelect={setSelectedItem} />}
+                            items={pageItems}
+                        />
+                        {pageCount > 1 && (
+                            <div className="octane-handheld-inv__pages">
+                                {Array.from({ length: pageCount }, (_, index) => (
+                                    <BaseButton key={index} aria-current={index === currentPage ? 'page' : undefined} onClick={() => setPage(index)}>
+                                        {index + 1}
+                                    </BaseButton>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                    {selectedItem && (
+                        <HandheldInventorySelectionView
+                            actions={actions}
+                            meta={`${
+                                tradeableCount > 0
+                                    ? localizeWithFallback('octane.handheld.inventory.tradable', '%count% tradable', ['count'], [String(tradeableCount)])
+                                    : localizeWithFallback('octane.handheld.inventory.not_tradable', 'Not tradable')
+                            } · ${
+                                recyclableCount > 0
+                                    ? localizeWithFallback('octane.handheld.inventory.recyclable', '%count% recyclable', ['count'], [String(recyclableCount)])
+                                    : localizeWithFallback('octane.handheld.inventory.not_recyclable', 'Not recyclable')
+                            }`}
+                            name={selectedItem.name}
+                            preview={
+                                <>
+                                    <LayoutRoomPreviewerView fitParent roomPreviewer={roomPreviewer} />
+                                    <div className="octane-handheld-inv__preview-tools">
+                                        <BaseButton onClick={() => roomPreviewer?.changeRoomObjectDirection()}>
+                                            {localizeWithFallback('widget.furniture.button.rotate', 'Rotate')}
+                                        </BaseButton>
+                                        <BaseButton onClick={() => roomPreviewer?.changeRoomObjectState()}>
+                                            {localizeWithFallback('widget.furniture.button.use', 'Use')}
+                                        </BaseButton>
+                                    </div>
+                                    {selectedItem.stuffData.isUnique && (
+                                        <LayoutLimitedEditionCompactPlateView
+                                            className="octane-handheld-inv__plate"
+                                            position="absolute"
+                                            uniqueNumber={selectedItem.stuffData.uniqueNumber}
+                                            uniqueSeries={selectedItem.stuffData.uniqueSeries}
+                                        />
+                                    )}
+                                    {selectedItem.stuffData.rarityLevel > -1 && (
+                                        <LayoutRarityLevelView className="octane-handheld-inv__plate" level={selectedItem.stuffData.rarityLevel} position="absolute" />
+                                    )}
+                                </>
+                            }
+                            primary={{
+                                key: 'place',
+                                label: LocalizeText('inventory.furni.placetoroom'),
+                                disabled: !roomSession || !selectedItem.getUnlockedCount() || playTestRestricted,
+                                onClick: () => attemptItemPlacement(selectedItem)
+                            }}
+                            thumb={selectedItem.iconUrl ? <img alt="" draggable={false} src={selectedItem.iconUrl} /> : null}
+                        />
+                    )}
+                </div>
+            </NativeTextTree>
+        );
     }
 
     return (
@@ -177,7 +298,7 @@ export const InventoryFurnitureView: FC<{
                     <div
                         className="octane-inventory-furni-preview-stage"
                         onPointerDown={(event) => {
-                            if (event.button !== 0 || !roomSession || !selectedItem) return;
+                            if (isHandheld || event.button !== 0 || !roomSession || !selectedItem) return;
                             if ([FurniCategory.FLOOR, FurniCategory.WALL_PAPER, FurniCategory.LANDSCAPE].includes(selectedItem.category)) return;
                             attemptItemPlacement(selectedItem);
                         }}
@@ -186,17 +307,18 @@ export const InventoryFurnitureView: FC<{
                             fitParent
                             roomPreviewer={roomPreviewer}
                             onPreviewClick={() => {
-                                if (roomSession) attemptItemPlacement(selectedItem);
+                                if (roomSession && !isHandheld) attemptItemPlacement(selectedItem);
                             }}
                         />
                         {selectedItem && (
-                            <div className="octane-inventory-furni-status">
+                            // AIR tradeable_info_region / recyclable_info_region: they only carry a tooltip, and a click on
+                            // them is theirs, so it does not pick the furni up as a click on the preview does.
+                            <div className="octane-inventory-furni-status" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
                                 <div
                                     className={`octane-inventory-furni-status-icon ${tradeableCount > 0 ? 'is-trade' : 'is-no-trade'}`}
                                     title={
-                                        tradeableCount > 0
-                                            ? LocalizeText('inventory.furni.trading.is_tradable', ['amount'], [String(tradeableCount)])
-                                            : LocalizeText('inventory.furni.trading.is_not_tradable')
+                                        // AIR FurniView: the tooltips of tradeable_info_region.
+                                        LocalizeText(tradeableCount > 0 ? 'inventory.furni.preview.tradeable_amount' : 'inventory.furni.preview.not_tradeable')
                                     }
                                 >
                                     {tradeableCount > 0 && <span className="octane-inventory-furni-status-count is-trade-count">{tradeableCount}</span>}
@@ -204,9 +326,7 @@ export const InventoryFurnitureView: FC<{
                                 <div
                                     className={`octane-inventory-furni-status-icon ${recyclableCount > 0 ? 'is-recycle' : 'is-no-recycle'}`}
                                     title={
-                                        recyclableCount > 0
-                                            ? LocalizeText('inventory.furni.recycling.is_recyclable', ['amount'], [String(recyclableCount)])
-                                            : LocalizeText('inventory.furni.recycling.is_not_recyclable')
+                                        LocalizeText(recyclableCount > 0 ? 'inventory.furni.preview.recyclable_amount' : 'inventory.furni.preview.not_recyclable')
                                     }
                                 >
                                     {recyclableCount > 0 && <span className="octane-inventory-furni-status-count is-recycle-count">{recyclableCount}</span>}
@@ -253,6 +373,24 @@ export const InventoryFurnitureView: FC<{
                                 >
                                     {LocalizeText('inventory.furni.placetoroom')}
                                 </OctaneButton>
+                                {/* AIR FurniView use_btn: a pet product is used on a pet straight from the inventory, in a private room. */}
+                                {!!roomSession?.isPrivateRoom && isInventoryPetProduct(selectedItem.category) && (
+                                    <OctaneButton
+                                        disabled={!selectedItem.getUnlockedCount() || playTestRestricted}
+                                        className="octane-inventory-btn-use"
+                                        onClick={() => {
+                                            const item = selectedItem.getLastItem();
+
+                                            if (!item) return;
+
+                                            DispatchMainEvent(
+                                                new RoomEngineUseProductEvent(RoomEngineUseProductEvent.USE_PRODUCT_FROM_INVENTORY, roomSession.roomId, -1, -1, item.ref, item.type)
+                                            );
+                                        }}
+                                    >
+                                        {LocalizeText('inventory.furni.use')}
+                                    </OctaneButton>
+                                )}
                                 <div className="octane-inventory-preview-controls">
                                     <BaseButton type="button" onClick={() => roomPreviewer?.changeRoomObjectDirection()}>
                                         {localizeWithFallback('widget.furniture.button.rotate', 'Rotate')}

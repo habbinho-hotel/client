@@ -34,6 +34,9 @@ import { NativeSkinView } from '../../../mod-tools/native/NativeSkinView';
 import { BaseButton } from '../../../../common/BaseButton';
 import { Checkbox } from '../../../../common/Checkbox';
 import { Radio } from '../../../../common/Radio';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldWiredContractEditorView } from './HandheldWiredContractEditorView';
 
 /** wired_style_ubuntu: container colour 0xe9e9e1; trade rules on 0xdadada, nodes on 0xeeeeee. */
 const UBUNTU_BACKGROUND = 0xe9e9e1;
@@ -79,7 +82,7 @@ export const ContractFooter: FC<{ saveDisabled: boolean; onSave: () => void; onC
 
 /** AIR FramePreset in the Ubuntu wired style: 262px wide (420 for the element editor), not resizable. */
 export const ContractFrame: FC<PropsWithChildren<{ title: string; width: number; uniqueKey: string; offsetLeft?: number; className?: string; onClose: () => void }>> = ({ title, width, uniqueKey, offsetLeft = 0, className = '', onClose, children }) =>
-    <OctaneCardView className={ `wired-contract ${ className }`.trim() } theme="primary-slim" frameStyle={ 3 } isResizable={ false } uniqueKey={ uniqueKey } offsetLeft={ offsetLeft } style={ { width, minWidth: width, maxWidth: width } }>
+    <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className={ `wired-contract ${ className }`.trim() } theme="primary-slim" frameStyle={ 3 } isResizable={ false } uniqueKey={ uniqueKey } offsetLeft={ offsetLeft } style={ { width, minWidth: width, maxWidth: width } }>
         <OctaneCardHeaderView headerText={ title } onCloseClick={ onClose } />
         <OctaneCardContentView>{ children }</OctaneCardContentView>
     </OctaneCardView>;
@@ -160,6 +163,7 @@ export const WiredContractEditorView: FC<WiredContractEditorViewProps> = ({ cont
 {
     const [ draft, setDraft ] = useState(() => editableWiredContract(contents));
     const [ editing, setEditing ] = useState<WiredContractElementTarget | null>(null);
+    const isHandheld = useIsHandheld();
     const type = draft.contractType;
     const give = draft.definition.youGiveRule;
     const get = draft.definition.youGetRule;
@@ -193,6 +197,24 @@ export const WiredContractEditorView: FC<WiredContractEditorViewProps> = ({ cont
         </div>;
     const rewardRule = get && <ContractRuleView title={ LocalizeText('wiredcontracts.reward_rule') } rule={ get } onEdit={ node => setEditing({ side: 'get', rule: 0, node }) } onChange={ next => setRule('get', 0, next) } />;
     const titleKey = (type === WIRED_CONTRACT_PAYMENT) ? 'payment' : (type === WIRED_CONTRACT_TRADE) ? 'trade' : 'reward';
+
+    if(isHandheld) return (
+        <>
+            <HandheldWiredContractEditorView
+                title={ LocalizeText(`wiredcontracts.${ titleKey }_contract.title`) }
+                draft={ draft }
+                canWrite={ canWrite }
+                saving={ saving }
+                renderNodeIcon={ node => <ContractNodeIcon node={ node } /> }
+                onPatch={ patch }
+                onEditNode={ (side, rule, node) => setEditing({ side, rule, node }) }
+                onChangeRule={ setRule }
+                onSetGive={ setGive }
+                onSave={ () => onSave(draft) }
+                onClose={ onClose } />
+            { editing && editedRule && renderElementEditor(editing, (editing.node === null) ? null : editedRule.nodes[editing.node] ?? null, applyNode, () => setEditing(null)) }
+        </>
+    );
 
     return (
         <>

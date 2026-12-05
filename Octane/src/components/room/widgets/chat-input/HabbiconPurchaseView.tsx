@@ -5,10 +5,11 @@ import { usePurse } from '../../../../hooks/purse/usePurse';
 import { HabbiconPrice } from './HabbiconHubView';
 import { BaseButton } from '../../../../common/BaseButton';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
 
 export const HabbiconPurchaseView: FC = () => {
     const catalog = useHabbiconCatalog();
-    const { getCurrencyAmount } = usePurse();
+    const { getCurrencyAmount } = usePurse('getCurrencyAmount');
     const { purchase, pending } = catalog;
     const item = purchase.collection ? catalog.sets.find((set) => set.collectionId === purchase.id) : catalog.entries.find((entry) => entry.id === purchase.id);
     if (!item) return null;
@@ -37,7 +38,7 @@ export const HabbiconPurchaseView: FC = () => {
 
     return (
         <NativeTextTree>
-            <OctaneCardView
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE}
                 classNames={['habbicon-purchase-window']}
                 frameStyle={3}
                 isResizable={false}

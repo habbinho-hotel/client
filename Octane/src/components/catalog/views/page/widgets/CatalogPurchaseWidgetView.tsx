@@ -33,7 +33,7 @@ import {
     useCatalogSkipPurchaseConfirmation,
     useCatalogUiState,
     useMessageEvent,
-    useNotification,
+    useNotificationActions,
     usePurse,
     useUiEvent
 } from '../../../../../hooks';
@@ -42,6 +42,7 @@ import { CatalogClubUpgradeButton } from './CatalogClubUpgradeButton';
 import { canPurchaseCatalogOffer } from './catalogPurchase.helpers';
 import { BaseButton } from '../../../../../common/BaseButton';
 import { NativeTextTree } from '../../../../../common/native-text/NativeTextTree';
+import { HandheldCatalogPlaceButtonView } from './HandheldCatalogPlaceButtonView';
 
 interface CatalogPurchaseWidgetViewProps {
     disabled?: boolean;
@@ -68,7 +69,7 @@ export const CatalogPurchaseWidgetView: FC<CatalogPurchaseWidgetViewProps> = (pr
     const purchasePendingRef = useRef(false);
     const ownsPurchaseOutcomeRef = useRef(false);
     const confirmationOpenRef = useRef(false);
-    const { showConfirm = null, showSingleBubble = null, simpleAlert = null } = useNotification();
+    const { showConfirm = null, showSingleBubble = null, simpleAlert = null } = useNotificationActions();
     // AIR PurchaseConfirmationDialog raffle_container: shown while the server holds this LTD purchase in a raffle.
     const [isRaffling, setIsRaffling] = useState(false);
     const rafflingRef = useRef(false);
@@ -82,8 +83,8 @@ export const CatalogPurchaseWidgetView: FC<CatalogPurchaseWidgetViewProps> = (pr
         setPurchaseOptions = null,
         setCatalogPlaceMultipleObjects = null
     } = useCatalogUiState();
-    const { requestOfferToMover = null, getBuilderFurniPlaceableStatus = null, getNodesByOfferId = null, resetPlacedOfferData = null } = useCatalogActions();
-    const { getCurrencyAmount = null } = usePurse();
+    const { requestOfferToMover = null, isDraggable = null, getBuilderFurniPlaceableStatus = null, getNodesByOfferId = null, resetPlacedOfferData = null } = useCatalogActions();
+    const { getCurrencyAmount = null } = usePurse('getCurrencyAmount');
 
     const setRaffling = useCallback((value: boolean) => {
         rafflingRef.current = value;
@@ -249,7 +250,7 @@ export const CatalogPurchaseWidgetView: FC<CatalogPurchaseWidgetViewProps> = (pr
         setRaffling(true);
     });
 
-    // AIR event 2316: the draw is over, the dialog closes (the won / lost note comes from useNotification).
+    // AIR event 2316: the draw is over, the dialog closes (the won / lost note comes from useNotificationActions).
     useMessageEvent<LtdRaffleResultMessageEvent>(LtdRaffleResultMessageEvent, () => {
         if (!rafflingRef.current) return;
 
@@ -541,6 +542,7 @@ export const CatalogPurchaseWidgetView: FC<CatalogPurchaseWidgetViewProps> = (pr
         <NativeTextTree>
             <>
                 {isClubLocked && <CatalogClubUpgradeButton />}
+                {!isClubLocked && !isBuildersClubOffer && <HandheldCatalogPlaceButtonView isDraggable={isDraggable} offer={currentOffer} onPlace={requestOfferToMover} />}
                 {!isClubLocked && !isBuildersClubOffer && !noGiftOption && !currentOffer.isRentOffer && (
                     <BaseButton
                         type="button"
@@ -573,6 +575,7 @@ export const CatalogPurchaseWidgetView: FC<CatalogPurchaseWidgetViewProps> = (pr
                         isSubmitting={purchaseState === CatalogPurchaseState.PURCHASE}
                         bundleDiscountRuleset={bundleDiscountRuleset}
                         offer={currentOffer}
+                        previewStuffData={purchaseOptions.previewStuffData}
                         quantity={purchaseOptions.quantity}
                         onCancel={() => {
                             // The raffle result still arrives later; this dialog just stops waiting for it.

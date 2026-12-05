@@ -3,9 +3,12 @@ import { FC, useEffect, useMemo, useState } from 'react';
 import { getPrefixEffectStyle, getPrefixFontStyle, IPrefixItem, localizeWithFallback, LocalizeText, parsePrefixColors } from '../../../../api';
 import { GetNickIconUrl } from '../../../../assets/images/user_custom/nick_icons';
 import { ClassicScrollAreaView } from '../../../../common/scroll-area/ClassicScrollAreaView';
-import { useInventoryNickIcons, useInventoryPrefixes, useNotification } from '../../../../hooks';
+import { useInventoryNickIcons, useInventoryPrefixes, useNotificationActions } from '../../../../hooks';
 import { OctaneButton } from '../../../../layout';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldInventorySelectionView } from '../HandheldInventorySelectionView';
 import { InventoryCategoryEmptyView } from '../InventoryCategoryEmptyView';
+import { InventoryCategoryLoadingView } from '../InventoryCategoryLoadingView';
 import { TabBar, TabBarTab } from '../../../../common/TabBar';
 import { BaseButton } from '../../../../common/BaseButton';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
@@ -53,6 +56,7 @@ export const InventoryPrefixView: FC<{}> = () => {
     const [activeTab, setActiveTab] = useState<InventoryIdentityTab>('prefixes');
     const {
         prefixes = [],
+        isLoaded: prefixesLoaded = false,
         activePrefix = null,
         selectedPrefix = null,
         setSelectedPrefix = null,
@@ -64,6 +68,7 @@ export const InventoryPrefixView: FC<{}> = () => {
     } = useInventoryPrefixes();
     const {
         nickIcons = [],
+        isLoaded: nickIconsLoaded = false,
         activeNickIcon = null,
         selectedNickIcon = null,
         setSelectedNickIcon = null,
@@ -72,7 +77,8 @@ export const InventoryPrefixView: FC<{}> = () => {
         activate: activateNickIcons = null,
         deactivate: deactivateNickIcons = null
     } = useInventoryNickIcons();
-    const { showConfirm = null } = useNotification();
+    const { showConfirm = null } = useNotificationActions();
+    const isHandheld = useIsHandheld();
     const selectedIconUrl = useMemo(() => (selectedNickIcon ? GetNickIconUrl(selectedNickIcon.iconKey) : ''), [selectedNickIcon]);
 
     const attemptDeletePrefix = () => {
@@ -133,11 +139,45 @@ export const InventoryPrefixView: FC<{}> = () => {
                 </TabBar>
 
                 {activeTab === 'prefixes' &&
-                    (prefixes.length === 0 ? (
+                    (prefixes.length === 0 && !prefixesLoaded ? (
+                        <InventoryCategoryLoadingView />
+                    ) : prefixes.length === 0 ? (
                         <InventoryCategoryEmptyView
                             desc={localizeWithFallback('inventory.empty.prefixes.desc', 'Prefixes you buy show up here.')}
                             title={localizeWithFallback('inventory.empty.prefixes.title', 'You have no prefixes')}
                         />
+                    ) : isHandheld ? (
+                        <div className="octane-handheld-inv__pane is-prefixes">
+                            <div className="octane-handheld-inv__gridbox">
+                                <div className="octane-handheld-inv__grid is-wide">
+                                    {prefixes.map((prefix: IPrefixItem) => (
+                                        <BaseButton
+                                            key={prefix.id}
+                                            className={cellClass(selectedPrefix?.id === prefix.id, !!prefix.active)}
+                                            onClick={() => setSelectedPrefix(prefix)}
+                                        >
+                                            <PrefixPreview color={prefix.color} effect={prefix.effect} font={prefix.font} icon={prefix.icon} text={prefix.text} />
+                                        </BaseButton>
+                                    ))}
+                                </div>
+                            </div>
+                            {selectedPrefix && (
+                                <HandheldInventorySelectionView
+                                    actions={[{ key: 'delete', label: deleteLabel, danger: true, disabled: !!selectedPrefix.active, onClick: attemptDeletePrefix }]}
+                                    meta={selectedPrefix.active ? activeLabel : ''}
+                                    name={`{${selectedPrefix.text}}`}
+                                    preview={
+                                        <PrefixPreview className="is-large" color={selectedPrefix.color} effect={selectedPrefix.effect} font={selectedPrefix.font} icon={selectedPrefix.icon} text={selectedPrefix.text} />
+                                    }
+                                    primary={{
+                                        key: 'activate',
+                                        label: selectedPrefix.active ? deactivateLabel : activateLabel,
+                                        onClick: () => (selectedPrefix.active ? deactivatePrefix() : activatePrefix(selectedPrefix.id))
+                                    }}
+                                    thumb={<span className="octane-handheld-inv__thumb-glyph">{selectedPrefix.icon || '{ }'}</span>}
+                                />
+                            )}
+                        </div>
                     ) : (
                         <div className="octane-inventory-animals is-prefixes">
                             <div className="octane-inventory-animal-grid">
@@ -194,13 +234,43 @@ export const InventoryPrefixView: FC<{}> = () => {
                     ))}
 
                 {activeTab === 'icons' &&
-                    (nickIcons.length === 0 ? (
+                    (nickIcons.length === 0 && !nickIconsLoaded ? (
+                        <InventoryCategoryLoadingView />
+                    ) : nickIcons.length === 0 ? (
                         <InventoryCategoryEmptyView
                             actionLabel={localizeWithFallback('inventory.empty.nickicons.action', 'Customize identity')}
                             desc={localizeWithFallback('inventory.empty.nickicons.desc', 'Icons are bought in the identity customizer.')}
                             onAction={() => CreateLinkEvent('customize/show')}
                             title={localizeWithFallback('inventory.empty.nickicons.title', 'You have no icons')}
                         />
+                    ) : isHandheld ? (
+                        <div className="octane-handheld-inv__pane is-prefixes">
+                            <div className="octane-handheld-inv__gridbox">
+                                <div className="octane-handheld-inv__grid">
+                                    {nickIcons.map((icon) => (
+                                        <BaseButton
+                                            key={icon.id}
+                                            className={cellClass(selectedNickIcon?.id === icon.id, !!icon.active)}
+                                            onClick={() => setSelectedNickIcon(icon)}
+                                        >
+                                            {GetNickIconUrl(icon.iconKey) && <img alt={icon.displayName || icon.iconKey} className="octane-inventory-identity-icon" src={GetNickIconUrl(icon.iconKey)} />}
+                                        </BaseButton>
+                                    ))}
+                                </div>
+                            </div>
+                            {selectedNickIcon && (
+                                <HandheldInventorySelectionView
+                                    meta={selectedNickIcon.active ? activeLabel : ''}
+                                    name={selectedNickIcon.displayName || selectedNickIcon.iconKey}
+                                    primary={{
+                                        key: 'activate',
+                                        label: selectedNickIcon.active ? deactivateLabel : activateLabel,
+                                        onClick: () => (selectedNickIcon.active ? deactivateNickIcon() : activateNickIcon(selectedNickIcon.id))
+                                    }}
+                                    thumb={selectedIconUrl ? <img alt="" className="octane-inventory-identity-icon" src={selectedIconUrl} /> : null}
+                                />
+                            )}
+                        </div>
                     ) : (
                         <div className="octane-inventory-animals is-prefixes">
                             <div className="octane-inventory-animal-grid">

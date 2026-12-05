@@ -10,11 +10,14 @@ import {
 import { FC, useEffect, useState } from 'react';
 import { FriendlyTime, LocalizeBadgeDescription, LocalizeBadgeName, localizeWithFallback, SendMessageComposer } from '../../../../api';
 import { Button, LayoutBadgeImageView, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Text } from '../../../../common';
-import { useMessageEvent, useNotification } from '../../../../hooks';
+import { useMessageEvent, useNotificationActions } from '../../../../hooks';
 import { BaseButton } from '../../../../common/BaseButton';
 import { Hint } from '../../../../common/Tooltip';
 import '../../../../css/room/RoomWidgetsSweepAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldResolutionCompletedView, HandheldResolutionPickerView, HandheldResolutionProgressView } from './HandheldAchievementResolutionView';
 
 type ResolutionView =
     | { kind: 'picker'; stuffId: number; achievements: AchievementResolutionData[]; endsAt: number }
@@ -28,7 +31,7 @@ export const AchievementResolutionView: FC = () => {
     const [view, setView] = useState<ResolutionView>(null);
     const [selectedId, setSelectedId] = useState(-1);
     const [now, setNow] = useState(() => Date.now());
-    const { showConfirm = null } = useNotification();
+    const { showConfirm = null } = useNotificationActions();
 
     useMessageEvent<AchievementResolutionsMessageEvent>(AchievementResolutionsMessageEvent, (event) => {
         const parser = event.getParser();
@@ -74,15 +77,19 @@ export const AchievementResolutionView: FC = () => {
         return () => clearInterval(timer);
     }, [view]);
 
+    const isHandheld = useIsHandheld();
+
     if (!view) return null;
 
     const close = () => setView(null);
     const timeLeft = (endsAt: number) => FriendlyTime.format(Math.max(0, Math.floor((endsAt - now) / 1000)));
 
     if (view.kind === 'completed') {
+        if (isHandheld) return <HandheldResolutionCompletedView badgeCode={view.badgeCode} onClose={close} />;
+
         return (
             <NativeTextTree>
-                <OctaneCardView className="octane-resolution" theme="primary-slim">
+                <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-resolution" theme="primary-slim">
                     <OctaneCardHeaderView headerText={localizeWithFallback('resolution.completed.title', 'New Year resolution')} onCloseClick={close} />
                     <OctaneCardContentView center gap={2}>
                         <LayoutBadgeImageView badgeCode={view.badgeCode} />
@@ -111,9 +118,22 @@ export const AchievementResolutionView: FC = () => {
                 localizeWithFallback('resolution.reset.confirmation.title', 'Reset progress')
             );
 
+        if (isHandheld) {
+            return (
+                <HandheldResolutionProgressView
+                    badgeCode={view.badgeCode}
+                    progress={view.progress}
+                    timeLeft={timeLeft(view.endsAt)}
+                    total={view.total}
+                    onClose={close}
+                    onReset={reset}
+                />
+            );
+        }
+
         return (
             <NativeTextTree>
-                <OctaneCardView className="octane-resolution" theme="primary-slim">
+                <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-resolution" theme="primary-slim">
                     <OctaneCardHeaderView headerText={localizeWithFallback('resolution.progress.title', 'New Year resolution')} onCloseClick={close} />
                     <OctaneCardContentView gap={2}>
                         <div className="flex items-center gap-2">
@@ -162,9 +182,23 @@ export const AchievementResolutionView: FC = () => {
         );
     };
 
+    if (isHandheld) {
+        return (
+            <HandheldResolutionPickerView
+                achievements={view.achievements}
+                canPick={canPick}
+                selectedId={selectedId}
+                timeLeft={timeLeft(view.endsAt)}
+                onClose={close}
+                onPick={pick}
+                onSelect={setSelectedId}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-resolution octane-resolution--picker" theme="primary-slim">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-resolution octane-resolution--picker" theme="primary-slim">
                 <OctaneCardHeaderView headerText={localizeWithFallback('resolution.title', 'Set yourself a New Year resolution!')} onCloseClick={close} />
                 <OctaneCardContentView gap={2} overflow="hidden">
                     <Text small>{localizeWithFallback('resolution.header', 'Pick an achievement and see what level you need to reach.')}</Text>

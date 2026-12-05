@@ -14,6 +14,9 @@ import {
 import { OctaneCardContentView, OctaneCardHeaderView, OctaneCardView } from '../../common';
 import { BaseButton } from '../../common/BaseButton';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldEmuStatsView } from './HandheldEmuStatsView';
 
 type EmuStatsSection = 'overview' | 'system' | 'wiredInsights' | 'users' | 'rooms' | 'wired';
 
@@ -569,11 +572,32 @@ export const EmuStatsView: FC<{}> = () => {
         }
     }, [overview, section, snapshot]);
 
+    const isHandheld = useIsHandheld();
+
     if (!isVisible) return null;
+
+    if (isHandheld)
+        return (
+            <HandheldEmuStatsView
+                autoRefreshText={localizeWithFallback('octane.emustats.auto_refresh_every', 'Auto refresh every %seconds%s', ['seconds'], [String(REFRESH_INTERVAL_MS / 1000)])}
+                desktopContent={content}
+                error={error}
+                format={{ boolean: formatBoolean, throughput: formatThroughput, compact: formatCompactNumber, roomLabel: formatRoomLabel }}
+                isLoading={isLoading}
+                operator={session?.userName || 'Operator'}
+                section={section}
+                snapshot={snapshot}
+                tabs={navItems}
+                title={localizeWithFallback('octane.emustats.emulator_stats', 'Emulator Stats')}
+                onClose={() => setIsVisible(false)}
+                onRefresh={() => setVersion((value) => value + 1)}
+                onSection={setSection}
+            />
+        );
 
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-emustats-window w-[980px] h-[620px]" isResizable={false} theme="primary-slim" uniqueKey="emu-stats">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-emustats-window w-[980px] h-[620px]" isResizable={false} theme="primary-slim" uniqueKey="emu-stats">
                 <OctaneCardHeaderView headerText={localizeWithFallback('octane.emustats.emulator_stats', 'Emulator Stats')} onCloseClick={() => setIsVisible(false)} />
                 <OctaneCardContentView classNames={['octane-emustats-window__content']}>
                     <div className="octane-emustats">

@@ -8,30 +8,36 @@ import {
     RoomSessionUserFigureUpdateEvent,
     UserRelationshipsComposer
 } from '@octane/renderer';
-import React, { Dispatch, FC, FocusEvent, KeyboardEvent, SetStateAction, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { Dispatch, FC, FocusEvent, Fragment, KeyboardEvent, SetStateAction, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
     AvatarInfoUser,
     CloneObject,
     ensureBadgeLeaderboardLoaded,
     GetConfigurationValue,
     getBadgesRank,
+    GetHotelSettings,
     GetGroupInformation,
+    figureUnderOverlay,
     GetUserProfile,
     LocalizeText,
     localizeWithFallback,
+    profileAvatarOffsetStyle,
+    profileAvatarPose,
+    profileOverlayOffsetStyle,
+    resolveServerLength,
     SendMessageComposer
 } from '../../../../../api';
 import homeIcon from '../../../../../assets/images/infostand/home-icon.png';
 import pencilIcon from '../../../../../assets/images/infostand/pencil-icon.png';
 import { Base, Column, Flex, LayoutAvatarImageView, LayoutBadgeImageView, Text, UserIdentityView } from '../../../../../common';
-import { useIsUserBlocked, useMessageEvent, useOctaneEvent, useRoom } from '../../../../../hooks';
-import { BackgroundsView } from '../../../../backgrounds/BackgroundsView';
+import { useBackgroundTone, useIsUserBlocked, useMessageEvent, useOctaneEvent, useRoom, useUserDataSnapshot } from '../../../../../hooks';
 import { InfoStandBadgeSlotView } from './InfoStandBadgeSlotView';
 import { InfoStandWidgetUserRelationshipsView } from './InfoStandWidgetUserRelationshipsView';
 import { InfoStandWidgetUserTagsView } from './InfoStandWidgetUserTagsView';
 import { BaseButton } from '../../../../../common/BaseButton';
 import { Hint } from '../../../../../common/Tooltip';
 import { NativeTextTree } from '../../../../../common/native-text/NativeTextTree';
+import { useProfileCustomizeStore } from '../../../../../state/profileCustomizeStore';
 
 interface InfoStandWidgetUserViewProps {
     avatarInfo: AvatarInfoUser;
@@ -55,9 +61,9 @@ export const InfoStandWidgetUserView: FC<InfoStandWidgetUserViewProps> = (props)
     const [overlayId, setOverlayId] = useState<number>(null);
     const [cardBackgroundId, setCardBackgroundId] = useState<number>(null);
     const [borderId, setBorderId] = useState<number>(null);
-    const [isVisible, setIsVisible] = useState(false);
     const [badgesRank, setBadgesRank] = useState<{ userId: number; rank: number }>(null);
-    const { roomSession = null } = useRoom();
+    const { roomSession = null } = useRoom('roomSession');
+    const { tags: sessionTags } = useUserDataSnapshot();
     const webID = avatarInfo?.webID ?? 0;
     const packetBadgesRank = avatarInfo?.badgesRank ?? -1;
 
@@ -80,22 +86,28 @@ export const InfoStandWidgetUserView: FC<InfoStandWidgetUserViewProps> = (props)
 
     const shownBadgesRank = packetBadgesRank > 0 ? packetBadgesRank : badgesRank && badgesRank.userId === webID ? badgesRank.rank : -1;
 
+    const infostandRef = useRef<HTMLDivElement>(null);
     const infostandBackgroundClass = `background-${backgroundId ?? 'default'}`;
     const infostandStandClass = `stand-${standId ?? 'default'}`;
     const infostandOverlayClass = `overlay-${overlayId ?? 'default'}`;
     const infostandCardBackgroundClass = cardBackgroundId ? `card-background-${cardBackgroundId}` : '';
+    // A light card background needs dark text: the infostand's own text is white on its black frame.
+    const infostandTone = useBackgroundTone(infostandRef, cardBackgroundId ? `card-${cardBackgroundId}` : '', { r: 61, g: 61, b: 61 });
     const infostandBorderClass = borderId ? `border-${borderId}` : '';
+    const avatarPose = profileAvatarPose(avatarInfo);
     const handleProfileClick = useCallback(() => {
         GetUserProfile(avatarInfo.webID);
     }, [avatarInfo.webID]);
 
     const handleEditClick = useCallback((event: React.MouseEvent) => {
         event.stopPropagation();
-        setIsVisible((prev) => !prev);
+        // The own profile opens straight on its customiser, where background, stand, frame and border are chosen.
+        useProfileCustomizeStore.getState().request();
+        GetUserProfile(GetSessionDataManager().userId);
     }, []);
 
     const saveMotto = (motto: string) => {
-        if (!isEditingMotto || motto.length > GetConfigurationValue<number>('motto.max.length', 38) || !roomSession) return;
+        if (!isEditingMotto || motto.length > resolveServerLength(GetHotelSettings(), 'mottoMaxLength', GetConfigurationValue<number>('motto.max.length', 38)) || !roomSession) return;
 
         roomSession.sendMottoMessage(motto);
         setIsEditingMotto(false);
@@ -124,9 +136,9 @@ export const InfoStandWidgetUserView: FC<InfoStandWidgetUserViewProps> = (props)
             return code;
         });
 
-        const oldBadges = avatarInfo.badges.join('');
+        const oldBadges = avatarInfo.badges.join(',');
 
-        if (oldBadges === dedupedBadges.join('')) return;
+        if (oldBadges === dedupedBadges.join(',')) return;
 
         setAvatarInfo((prevValue) => {
             if (!prevValue) return prevValue;
@@ -159,6 +171,9 @@ export const InfoStandWidgetUserView: FC<InfoStandWidgetUserViewProps> = (props)
             newValue.overlayId = event.overlayId;
             newValue.cardBackgroundId = event.cardBackgroundId ?? 0;
             newValue.borderId = event.borderId ?? 0;
+            newValue.avatarDirection = event.avatarDirection ?? 2;
+            newValue.avatarOffsetX = event.avatarOffsetX ?? 0;
+            newValue.avatarOffsetY = event.avatarOffsetY ?? 0;
             return newValue;
         });
     });
@@ -212,14 +227,19 @@ export const InfoStandWidgetUserView: FC<InfoStandWidgetUserViewProps> = (props)
     if (!avatarInfo) return null;
 
     const isOwnUser = avatarInfo.type === AvatarInfoUser.OWN_USER;
-    const mottoMaxLength = GetConfigurationValue<number>('motto.max.length', 38);
+    const mottoMaxLength = resolveServerLength(GetHotelSettings(), 'mottoMaxLength', GetConfigurationValue<number>('motto.max.length', 38));
     const showAchievementScore = GetConfigurationValue<boolean>('activity.point.display.enabled', true);
     const hasRelationships = !!relationships?.relationshipStatusMap.length;
 
     return (
         <NativeTextTree>
             <>
-                <div className={`octane-infostand pointer-events-auto z-30 profile-card-background ${infostandCardBackgroundClass}`}>
+                <div
+                    ref={infostandRef}
+                    className={`octane-infostand pointer-events-auto z-30 profile-card-background ${infostandCardBackgroundClass}${infostandTone ? ` has-${infostandTone}-background` : ''}`}
+                >
+                    {/* Native text reads its colour when it is drawn: a new tone draws it again. */}
+                    <Fragment key={infostandTone ?? 'plain'}>
                     {borderId ? <Base className={`infostand-border ${infostandBorderClass}`} /> : null}
                     <BaseButton type="button" className="octane-infostand__close" aria-label={localizeWithFallback('octane.room.close', 'Close')} onClick={onClose} />
                     <div className="octane-infostand__header">
@@ -251,8 +271,16 @@ export const InfoStandWidgetUserView: FC<InfoStandWidgetUserViewProps> = (props)
                     <div className="octane-infostand__figure-row">
                         <BaseButton type="button" className={`octane-infostand__avatar-well profile-background ${infostandBackgroundClass}`} onClick={handleProfileClick}>
                             <Base position="absolute" className={`profile-stand ${infostandStandClass}`} />
-                            <LayoutAvatarImageView direction={2} figure={avatarInfo.figure} />
-                            <Base position="absolute" className={`profile-overlay ${infostandOverlayClass}`} />
+                            <LayoutAvatarImageView
+                                direction={avatarPose.direction}
+                                figure={figureUnderOverlay(avatarInfo.figure, overlayId)}
+                                style={profileAvatarOffsetStyle(avatarPose.offsetX, avatarPose.offsetY)}
+                            />
+                            <Base
+                                position="absolute"
+                                className={`profile-overlay ${infostandOverlayClass}`}
+                                style={profileOverlayOffsetStyle(overlayId, avatarPose.offsetX, avatarPose.offsetY)}
+                            />
                         </BaseButton>
                         {avatarInfo.type === AvatarInfoUser.OWN_USER && (
                             <Base component={BaseButton} type="button"
@@ -379,27 +407,11 @@ export const InfoStandWidgetUserView: FC<InfoStandWidgetUserViewProps> = (props)
                     <InfoStandWidgetUserRelationshipsView relationships={relationships} />
                     {GetConfigurationValue('user.tags.enabled') && (
                         <Column className="mt-1" gap={1}>
-                            <InfoStandWidgetUserTagsView tags={GetSessionDataManager().tags} />
+                            <InfoStandWidgetUserTagsView tags={sessionTags as string[]} />
                         </Column>
                     )}
+                    </Fragment>
                 </div>
-                {isVisible && avatarInfo.type === AvatarInfoUser.OWN_USER && (
-                    <div className="backgrounds-view-container">
-                        <BackgroundsView
-                            setIsVisible={setIsVisible}
-                            selectedBackground={backgroundId}
-                            setSelectedBackground={setBackgroundId}
-                            selectedStand={standId}
-                            setSelectedStand={setStandId}
-                            selectedOverlay={overlayId}
-                            setSelectedOverlay={setOverlayId}
-                            selectedCardBackground={cardBackgroundId}
-                            setSelectedCardBackground={setCardBackgroundId}
-                            selectedBorder={borderId}
-                            setSelectedBorder={setBorderId}
-                        />
-                    </div>
-                )}
             </>
         </NativeTextTree>
     );

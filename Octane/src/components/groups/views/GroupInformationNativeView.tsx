@@ -19,9 +19,11 @@ import typeIconRegular from '../../../assets/images/groups/native/grouptype_icon
 import typeIconExclusive from '../../../assets/images/groups/native/grouptype_icon_1.png';
 import typeIconPrivate from '../../../assets/images/groups/native/grouptype_icon_2.png';
 import { LayoutBadgeImageView } from '../../../common';
-import { useGroupLeave, useNotification } from '../../../hooks';
+import { useGroupLeave, useNotificationActions } from '../../../hooks';
 import { flatText, GroupBox, GroupButton, GroupText } from './GroupNativeLayout';
 import { Hint } from '../../../common/Tooltip';
+import { useIsHandheld } from '../../../hooks/handheld/useHandheldLayout';
+import { HandheldGroupInformationView } from './handheld/HandheldGroupInformationView';
 
 const TYPE_ICONS: string[] = [typeIconRegular, typeIconExclusive, typeIconPrivate];
 const TYPE_HELP: string[] = ['regular', 'exclusive', 'private'];
@@ -37,10 +39,11 @@ interface GroupInformationNativeViewProps {
 /** groups_info_window: the official 363x268 group information window. */
 export const GroupInformationNativeView: FC<GroupInformationNativeViewProps> = (props) => {
     const { groupInformation = null } = props;
-    const { showConfirm = null } = useNotification();
+    const { showConfirm = null } = useNotificationActions();
     const shownGroupId = groupInformation?.id ?? 0;
     const shownGroupIdRef = useRef<number>(shownGroupId);
     const leaveGroup = useGroupLeave(shownGroupId);
+    const isHandheld = useIsHandheld();
 
     // Read by the delete confirmation; refreshed before it can run.
     useLayoutEffect(() => {
@@ -105,6 +108,18 @@ export const GroupInformationNativeView: FC<GroupInformationNativeViewProps> = (
                 break;
         }
     };
+
+    if (isHandheld)
+        return (
+            <HandheldGroupInformationView
+                canDelete={canDelete}
+                groupInformation={groupInformation}
+                onAction={handleAction}
+                onDelete={deleteGroup}
+                onJoin={() => TryJoinGroup(groupInformation.id)}
+                onLeave={leaveGroup}
+            />
+        );
 
     return (
         <>

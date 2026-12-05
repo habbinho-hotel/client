@@ -1,24 +1,26 @@
 import { GetGuestRoomResultEvent, NewConsoleMessageEvent, RoomInviteEvent, RoomSessionEvent } from '@octane/renderer';
 import { useMemo, useState } from 'react';
-import { registerSharedHook, useSharedHook } from '@/state/useSharedHook';
-import { ChatEntryType, ChatHistoryCurrentDate, IChatEntry, IRoomHistoryEntry, MessengerHistoryCurrentDate } from '../../api';
+import { createSharedFieldsHook, registerSharedHook } from '@/state/useSharedHook';
+import { ChatEntryType, ChatHistoryCurrentDate, GetConfigurationValue, IChatEntry, IRoomHistoryEntry, MessengerHistoryCurrentDate } from '../../api';
 import { useMessageEvent, useOctaneEvent } from '../events';
-import { discardLocalStorage, useLocalStorage } from '../useLocalStorage';
+import { discardAccountLocalStorage, useAccountLocalStorage } from '../useLocalStorage';
 
 const ROOM_HISTORY_MAX = 10;
-const CHAT_HISTORY_MAX = 1000;
 const MESSENGER_HISTORY_MAX = 1000;
 
 let CHAT_HISTORY_COUNTER: number = 0;
 let MESSENGER_HISTORY_COUNTER: number = 0;
 
+// Stored per account (`key#<user id>`), so another account on the same browser never reads this one's chat.
+const CHAT_HISTORY_STORAGE_KEYS = ['chatHistory', 'roomHistory', 'messengerHistory', 'needsRoomInsert'];
+
 export const ClearStoredChatHistory = () => {
     CHAT_HISTORY_COUNTER = 0;
     MESSENGER_HISTORY_COUNTER = 0;
 
-    // Through the hook's own keys (per user id when one is set) and its live state: removing the bare keys missed the
-    // per-user ones, and the in-memory history was written back by the next pending write.
-    discardLocalStorage(['chatHistory', 'roomHistory', 'messengerHistory', 'needsRoomInsert']);
+    // Every account's stored history and the live state: the in-memory history was otherwise written back by the next
+    // pending write.
+    discardAccountLocalStorage(CHAT_HISTORY_STORAGE_KEYS);
 };
 
 /**
@@ -37,10 +39,10 @@ export const ClearStoredChatHistory = () => {
 const slimChatEntriesForStorage = (entries: IChatEntry[]): IChatEntry[] => entries.map((entry) => (entry.imageUrl ? { ...entry, imageUrl: undefined } : entry));
 
 const useChatHistoryState = () => {
-    const [chatHistory, setChatHistory] = useLocalStorage<IChatEntry[]>('chatHistory', [], { toStorage: slimChatEntriesForStorage });
-    const [roomHistory, setRoomHistory] = useLocalStorage<IRoomHistoryEntry[]>('roomHistory', []);
-    const [messengerHistory, setMessengerHistory] = useLocalStorage<IChatEntry[]>('messengerHistory', [], { toStorage: slimChatEntriesForStorage });
-    const [needsRoomInsert, setNeedsRoomInsert] = useLocalStorage('needsRoomInsert', false);
+    const [chatHistory, setChatHistory] = useAccountLocalStorage<IChatEntry[]>('chatHistory', [], { toStorage: slimChatEntriesForStorage });
+    const [roomHistory, setRoomHistory] = useAccountLocalStorage<IRoomHistoryEntry[]>('roomHistory', []);
+    const [messengerHistory, setMessengerHistory] = useAccountLocalStorage<IChatEntry[]>('messengerHistory', [], { toStorage: slimChatEntriesForStorage });
+    const [needsRoomInsert, setNeedsRoomInsert] = useAccountLocalStorage('needsRoomInsert', false);
 
     // Stored entries survive a reload; the module counter does not. New ids go above the restored range, so an
     // update (translation, avatar image) never lands on an older entry that has the same id.
@@ -61,7 +63,8 @@ const useChatHistoryState = () => {
 
             newValue.push(entry);
 
-            if (newValue.length > CHAT_HISTORY_MAX) newValue.shift();
+            // Several messages over a lowered limit all go, not one per new message.
+            while (newValue.length > GetConfigurationValue<number>('chat.history.max.items', 1000)) newValue.shift();
 
             return newValue;
         });
@@ -173,6 +176,6 @@ const useChatHistoryState = () => {
     return { addChatEntry, updateChatEntry, clearChatHistory, chatHistory, roomHistory, messengerHistory };
 };
 
-export const useChatHistory = () => useSharedHook(useChatHistoryState);
+export const useChatHistory = createSharedFieldsHook(useChatHistoryState);
 
 registerSharedHook(useChatHistoryState);

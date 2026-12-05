@@ -2,7 +2,7 @@ import { Game2GetAccountGameStatusMessageComposer } from '@octane/renderer';
 import { FC, useEffect, useMemo, useState } from 'react';
 import {
     CreateLinkEvent,
-    GetConfigurationValue,
+    GetConfigurationRecord,
     getGamesLeftStatus,
     getOfficialTeamReference,
     getRematchButton,
@@ -39,8 +39,14 @@ const getTeamDirection = (teamReference: 1 | 2) => (teamReference === 1 ? 2 : 4)
  * games left, plus the games-left status and the leave link.
  */
 export const SnowWarResultsView: FC = () => {
-    const { results, levelData, rematchedUserIds, playAgain, exitGame } = useSnowWar();
-    const { accountStatus } = useGameCenter();
+    const { results, levelData, rematchedUserIds, playAgain, exitGame } = useSnowWar(
+        'results',
+        'levelData',
+        'rematchedUserIds',
+        'playAgain',
+        'exitGame'
+    );
+    const { accountStatus } = useGameCenter('accountStatus');
     const [rematchRequested, setRematchRequested] = useState(false);
     const [secondsLeft, setSecondsLeft] = useState(0);
     const unlimited = accountStatus?.hasUnlimitedGames ?? true;
@@ -81,7 +87,7 @@ export const SnowWarResultsView: FC = () => {
 
     // AIR onGetMore (mode 1 = VIP): close the results, then open the club center.
     const openClubCenter = () => {
-        const links = GetConfigurationValue<Record<string, string>>('catalog.links', {});
+        const links = GetConfigurationRecord('catalog.links');
         exitGame();
         CreateLinkEvent(`catalog/open/${links?.['hc.buy_hc'] ?? 'habbo_club'}`);
     };

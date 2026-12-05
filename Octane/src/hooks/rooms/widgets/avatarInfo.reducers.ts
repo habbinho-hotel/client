@@ -27,7 +27,8 @@ export const applyUserBadgesUpdate = (state: IAvatarInfo | null, event: RoomSess
 
     const dedupedBadges = dedupeBadges(event.badges);
 
-    if (state.badges.join('') === dedupedBadges.join('')) return state;
+    // The badges are by slot with '' for a gap: without a separator a badge moved to another slot compares equal.
+    if (state.badges.join(',') === dedupedBadges.join(',')) return state;
 
     const next = cloneAvatarInfoUser(state);
 
@@ -57,6 +58,9 @@ export const applyUserFigureUpdate = (state: IAvatarInfo | null, event: RoomSess
     next.overlayId = event.overlayId;
     next.cardBackgroundId = event.cardBackgroundId ?? 0;
     next.borderId = event.borderId ?? 0;
+    next.avatarDirection = event.avatarDirection ?? 2;
+    next.avatarOffsetX = event.avatarOffsetX ?? 0;
+    next.avatarOffsetY = event.avatarOffsetY ?? 0;
 
     return next;
 };

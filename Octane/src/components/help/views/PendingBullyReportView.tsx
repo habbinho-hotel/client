@@ -4,6 +4,9 @@ import bullyIllustration from '../../../assets/images/guide-tool/chat-review/ill
 import { Button, LayoutAvatarImageView, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView } from '../../../common';
 import { NativeTextTree } from '../../../common/native-text/NativeTextTree';
 import { useHelp } from '../../../hooks';
+import { useIsHandheld } from '../../../hooks/handheld/useHandheldLayout';
+import { HandheldGuardianNoticeView, HandheldPendingTicket } from './HandheldHelpStatusViews';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../api/handheld/handheldWindowFit';
 
 /**
  * AIR pending_bully_request (HelpController.showPendingTicket): the reporter already has a report
@@ -11,7 +14,8 @@ import { useHelp } from '../../../hooks';
  * question or help case of a guide gets its own title and text, as in AIR.
  */
 export const PendingBullyReportView: FC<{}> = () => {
-    const { pendingBullyTicket = null, setPendingBullyTicket = null } = useHelp();
+    const { pendingBullyTicket = null, setPendingBullyTicket = null } = useHelp('pendingBullyTicket', 'setPendingBullyTicket');
+    const isHandheld = useIsHandheld();
 
     if (!pendingBullyTicket) return null;
 
@@ -22,9 +26,36 @@ export const PendingBullyReportView: FC<{}> = () => {
     const close = () => setPendingBullyTicket(null);
     const showsTicket = kind === 'bully' || kind === 'instructions';
 
+    if (isHandheld) {
+        return (
+            <HandheldGuardianNoticeView
+                body={guardianText(`guide.pending.${kind}.description`)}
+                caption={guardianText(`guide.pending.${kind}.subtitle`)}
+                closeLabel={guardianText('alert.close.button')}
+                illustration={bullyIllustration}
+                testId="help-pending-ticket"
+                title={guardianText(`guide.pending.${kind}.title`)}
+                onClose={close}
+            >
+                {showsTicket && (
+                    <HandheldPendingTicket
+                        details={[
+                            kind === 'bully' && !!pendingBullyTicket.roomName ? guardianText('guide.pending.bully.room', ['room'], [pendingBullyTicket.roomName]) : '',
+                            kind === 'instructions' ? (pendingBullyTicket.description ?? '') : '',
+                            FriendlyTime.format(pendingBullyTicket.secondsAgo, '.ago')
+                        ]}
+                        figure={pendingBullyTicket.otherPartyFigure ?? ''}
+                        heading={guardianText(`guide.pending.${kind}.report`)}
+                        name={pendingBullyTicket.otherPartyName}
+                    />
+                )}
+            </HandheldGuardianNoticeView>
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-guardian-pending" theme="primary-slim" uniqueKey="pending-bully-request">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-guardian-pending" theme="primary-slim" uniqueKey="pending-bully-request">
                 <OctaneCardHeaderView headerText={guardianText(`guide.pending.${kind}.title`)} onCloseClick={close} />
                 <OctaneCardContentView className="text-black">
                     <div className="octane-guardian-feedback__content">

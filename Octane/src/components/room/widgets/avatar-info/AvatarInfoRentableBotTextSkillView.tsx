@@ -3,8 +3,10 @@ import { FC, useState } from 'react';
 import {
     BotSkillsEnum,
     GetConfigurationValue,
+    GetHotelSettings,
     LocalizeText,
     localizeWithFallback,
+    resolveServerLength,
     RoomWidgetUpdateRentableBotTextSkillEvent,
     SendMessageComposer
 } from '../../../../api';
@@ -14,11 +16,13 @@ import { AvatarInfoBotSkillButtonsView, AvatarInfoBotSkillWindowView } from './A
 interface AvatarInfoRentableBotTextSkillViewProps {
     skillEvent: RoomWidgetUpdateRentableBotTextSkillEvent;
     onClose(): void;
+    /** Phone layout: back to the bot's drawer. */
+    onBack?: () => void;
 }
 
 /** name_configuration_xml; the motto skill (Octane only) reuses the same window. */
 export const AvatarInfoRentableBotTextSkillView: FC<AvatarInfoRentableBotTextSkillViewProps> = (props) => {
-    const { skillEvent = null, onClose = null } = props;
+    const { skillEvent = null, onClose = null, onBack } = props;
     const [text, setText] = useState<string>(skillEvent.text ?? '');
     const isMotto = skillEvent.skillType === BotSkillsEnum.CHANGE_BOT_MOTTO;
 
@@ -34,6 +38,8 @@ export const AvatarInfoRentableBotTextSkillView: FC<AvatarInfoRentableBotTextSki
                 category={skillEvent.category}
                 layout="name"
                 objectId={skillEvent.objectId}
+                onBack={onBack}
+                onClose={onClose}
                 title={
                     isMotto
                         ? localizeWithFallback('bot.skill.motto.configuration.title', localizeWithFallback('avatar.widget.change_bot_motto', 'Change motto'))
@@ -46,7 +52,11 @@ export const AvatarInfoRentableBotTextSkillView: FC<AvatarInfoRentableBotTextSki
                 <input
                     autoFocus
                     className="air-bot-skill-input air-bot-skill-name-input"
-                    maxLength={isMotto ? GetConfigurationValue<number>('motto.max.length', 38) : GetConfigurationValue<number>('bot.name.max.length', 15)}
+                    maxLength={
+                        isMotto
+                            ? resolveServerLength(GetHotelSettings(), 'mottoMaxLength', GetConfigurationValue<number>('motto.max.length', 38))
+                            : resolveServerLength(GetHotelSettings(), 'botNameMaxLength', GetConfigurationValue<number>('bot.name.max.length', 15))
+                    }
                     type="text"
                     value={text}
                     onChange={(event) => setText(event.target.value)}

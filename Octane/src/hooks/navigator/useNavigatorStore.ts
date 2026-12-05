@@ -42,6 +42,7 @@ import {
     CreateRoomSession,
     GenericErrorCode,
     GetConfigurationValue,
+    GetRenamedConfigurationValue,
     INavigatorData,
     INavigatorLiftedRoom,
     LocalizeText,
@@ -54,7 +55,7 @@ import {
     IsAnyRoomController
 } from '../../api';
 import { useMessageEvent, useOctaneEvent } from '../events';
-import { useNotification } from '../notification';
+import { useNotificationActions } from '../notification';
 import { useRoomEnterOnce } from '../rooms/useRoomEnterOnce';
 import { useNavigatorFavouritesStore } from './navigatorFavouritesStore';
 import { useNavigatorUiStore } from './navigatorUiStore';
@@ -98,7 +99,7 @@ export const useNavigatorStore = () => {
     // Whether the navigator settings of this connection have arrived; the first ones forward the user to a room.
     const settingsReceivedRef = useRef(false);
 
-    const { simpleAlert = null } = useNotification();
+    const { simpleAlert = null } = useNotificationActions();
 
     useMessageEvent<FavouritesEvent>(
         FavouritesEvent,
@@ -193,7 +194,9 @@ export const useNavigatorStore = () => {
                     const isCreated = next.createdFlatId === parser.data.roomId;
                     // The data refreshes with every answer; the entry ad opens on the entry only, not on each refresh.
                     if (!isCreated && parser.data.displayRoomEntryAd && isFirstRoomEnter(parser.data.roomId)) {
-                        if (GetConfigurationValue<boolean>('roomenterad.habblet.enabled', false)) HabboWebTools.openRoomEnterAd();
+                        const roomEnterAd = GetRenamedConfigurationValue<boolean>('roomenterad.octane.enabled', 'roomenterad.habblet.enabled', false);
+
+                        if (roomEnterAd) HabboWebTools.openRoomEnterAd();
                     }
                     next.createdFlatId = 0;
                     return next;

@@ -31,6 +31,16 @@ describe('applyUserBadgesUpdate', () => {
         expect(applyUserBadgesUpdate(state, event)).toBe(state);
     });
 
+    it('takes a badge moved to another slot, though the codes read alike without the gaps', () => {
+        const state = buildAvatarInfoUser({ webID: 42, badges: ['', 'TAIL'] });
+        const event = { userId: 42, badges: ['TAIL', ''] } as any;
+
+        const next = applyUserBadgesUpdate(state, event) as AvatarInfoUser;
+
+        expect(next).not.toBe(state);
+        expect(next.badges).toEqual(['TAIL', '']);
+    });
+
     it('returns the same reference when state is null', () => {
         const event = { userId: 42, badges: ['a'] } as any;
 
@@ -125,6 +135,16 @@ describe('applyUserFigureUpdate', () => {
 
         expect(next.prefixFont).toBe('pixel');
         expect(next.borderId).toBe(6);
+    });
+
+    it('carries the profile picture pose on a live update, today\'s look when the event has none', () => {
+        const state = buildAvatarInfoUser({ roomIndex: 3 });
+
+        const posed = applyUserFigureUpdate(state, { roomIndex: 3, avatarDirection: 6, avatarOffsetX: -4, avatarOffsetY: 7 } as any) as AvatarInfoUser;
+        const plain = applyUserFigureUpdate(posed, { roomIndex: 3 } as any) as AvatarInfoUser;
+
+        expect([posed.avatarDirection, posed.avatarOffsetX, posed.avatarOffsetY]).toEqual([6, -4, 7]);
+        expect([plain.avatarDirection, plain.avatarOffsetX, plain.avatarOffsetY]).toEqual([2, 0, 0]);
     });
 
     it('defaults cardBackgroundId to 0 when the server omits it', () => {

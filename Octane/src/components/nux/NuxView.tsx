@@ -13,9 +13,12 @@ import {
 import { DraggableWindowPosition, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView } from '../../common';
 import { BaseButton } from '../../common/BaseButton';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
-import { useNotification, useNuxDialogs } from '../../hooks';
+import { useNotificationActions, useNuxDialogs } from '../../hooks';
 import { LibraryImageView } from '../help/habbo-way/HabboWayPagerView';
 import { UiHelpBubblesView } from './UiHelpBubblesView';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldNuxView } from './HandheldNuxView';
 
 /** NuxGiftSelectionView.getProductName: the localization key, the product data or the furni name. */
 const getProductName = (product: INuxGiftProduct): string => {
@@ -35,7 +38,7 @@ const getProductName = (product: INuxGiftProduct): string => {
 /** AIR nux/HabboNuxDialogs and the help bubbles of the new user tour. */
 export const NuxView: FC = () => {
     const { oldUserOffer, acceptOldUserOffer, neverAgainOldUserOffer, giftSteps, giftStep, selectGift, lobbyOffer, hideLobbyOffer } = useNuxDialogs();
-    const { showConfirm = null } = useNotification();
+    const { showConfirm = null } = useNotificationActions();
     const library = GetConfigurationValue<string>('image.library.url', '');
     const step = giftSteps?.[giftStep] ?? null;
     const separator = decodeNuxGiftSeparator(LocalizeText('nux.gift.selection.separator'));
@@ -50,6 +53,33 @@ export const NuxView: FC = () => {
             null,
             localizeWithFallback('phone.number.never.again.confirm.title', 'Are you sure?')
         );
+    const isHandheld = useIsHandheld();
+
+    if (isHandheld)
+        return (
+            <>
+                <UiHelpBubblesView />
+                <HandheldNuxView
+                    giftStep={
+                        step && {
+                            title: getNuxGiftCaption(localizeWithFallback('nux.gift.selection.title', 'Choose a gift'), giftStep, giftSteps.length),
+                            options: step.options.map((option) => ({
+                                name: getNuxGiftOptionName(option, getProductName, separator),
+                                thumbnail: getNuxGiftThumbnailUrl(library, option) || ''
+                            }))
+                        }
+                    }
+                    library={library}
+                    lobbyOffer={!!lobbyOffer}
+                    oldUserOffer={!!oldUserOffer}
+                    onAcceptOldUserOffer={acceptOldUserOffer}
+                    onGoToLobby={() => CreateLinkEvent('navigator/goto/predefined_noob_lobby')}
+                    onHideLobbyOffer={hideLobbyOffer}
+                    onRejectOldUserOffer={rejectOldUserOffer}
+                    onSelectGift={selectGift}
+                />
+            </>
+        );
 
     return (
         <NativeTextTree>
@@ -57,7 +87,7 @@ export const NuxView: FC = () => {
                 <UiHelpBubblesView />
                 {oldUserOffer && (
                     // NuxOfferOldUserView (`nux_offer_old_user`, 456x220): no close box, skip or accept.
-                    <OctaneCardView className="octane-nux-offer is-old-user" theme="primary-slim" uniqueKey="nux-old-user">
+                    <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-nux-offer is-old-user" theme="primary-slim" uniqueKey="nux-old-user">
                         <OctaneCardHeaderView headerText={localizeWithFallback('notification.notification.nux.popup.title', 'Welcome to Habbo')} onCloseClick={rejectOldUserOffer} />
                         <OctaneCardContentView className="text-black" gap={2}>
                             <div className="octane-nux-offer__banner">
@@ -78,7 +108,7 @@ export const NuxView: FC = () => {
                 )}
                 {step && (
                     // NuxGiftSelectionView (`nux_gift_selection`, 487x287): one option per column, no close box.
-                    <OctaneCardView className="octane-nux-gifts" theme="primary-slim" uniqueKey="nux-gifts">
+                    <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-nux-gifts" theme="primary-slim" uniqueKey="nux-gifts">
                         <OctaneCardHeaderView
                             noCloseButton
                             className="octane-nux-gifts__header"
@@ -108,7 +138,7 @@ export const NuxView: FC = () => {
                 )}
                 {lobbyOffer && (
                     // NuxNoobRoomOfferView (`nux_noob_room_offer`, 382x222), placed at 20,20.
-                    <OctaneCardView className="octane-nux-offer is-lobby" offsetLeft={-30} offsetTop={-30} windowPosition={DraggableWindowPosition.TOP_LEFT} theme="primary-slim" uniqueKey="nux-lobby">
+                    <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-nux-offer is-lobby" offsetLeft={-30} offsetTop={-30} windowPosition={DraggableWindowPosition.TOP_LEFT} theme="primary-slim" uniqueKey="nux-lobby">
                         <OctaneCardHeaderView headerText={localizeWithFallback('notification.notification.nux.popup.title', 'Welcome to Habbo')} onCloseClick={hideLobbyOffer} />
                         <OctaneCardContentView className="text-black" gap={2}>
                             <LibraryImageView className="octane-nux-offer__lobby-image" src={`${library}nux/NUXroom_prompt.png`} />

@@ -1,6 +1,5 @@
 import {
     CreateLinkEvent,
-    GetSessionDataManager,
     RoomRightsEvent,
     WiredMenuPermissionsSaveComposer,
     WiredRoomSettingsDataEvent,
@@ -30,8 +29,9 @@ import {
 } from '../../api';
 import { useMessageEvent } from '../events';
 import { useWiredPlayTest } from './useWiredPlayTest';
-import { useNotification } from '../notification';
+import { useNotificationActions } from '../notification';
 import { useRoom } from '../rooms';
+import { useUserDataSnapshot } from '../session/useSessionSnapshots';
 
 export interface IWiredAccountPreferences {
     /**
@@ -174,8 +174,9 @@ const DEFAULT_ROOM_SETTINGS: IWiredRoomSettings = {
  * shared-store wiring).
  */
 export const useWiredToolsStore = () => {
-    const { roomSession = null } = useRoom();
-    const { simpleAlert = null, showSingleBubble = null } = useNotification();
+    const { roomSession = null } = useRoom('roomSession');
+    const { simpleAlert = null, showSingleBubble = null } = useNotificationActions();
+    const { userId: sessionUserId } = useUserDataSnapshot();
     const [accountPreferences, setAccountPreferences] = useState<IWiredAccountPreferences>(DEFAULT_ACCOUNT_PREFERENCES);
     const accountPreferencesRef = useRef<IWiredAccountPreferences>(DEFAULT_ACCOUNT_PREFERENCES);
     // Once the server sent stored preferences, the local copy no longer overrides them.
@@ -207,11 +208,7 @@ export const useWiredToolsStore = () => {
         });
     }, [roomSettings.canInspect]);
 
-    const storageKey = useMemo(() => {
-        const userId = GetSessionDataManager().userId;
-
-        return `${WIRED_TOOLS_STORAGE_PREFIX}.${userId || 'guest'}`;
-    }, []);
+    const storageKey = useMemo(() => `${WIRED_TOOLS_STORAGE_PREFIX}.${sessionUserId || 'guest'}`, [sessionUserId]);
 
     useEffect(() => {
         if (serverPreferencesAppliedRef.current) return;
@@ -229,6 +226,7 @@ export const useWiredToolsStore = () => {
             setAccountPreferences({
                 ...DEFAULT_ACCOUNT_PREFERENCES,
                 ...(parsedValue || {}),
+                playTestMode: false,
                 wiredStyle: normalizeWiredStyle(parsedValue?.wiredStyle)
             });
         } catch {
@@ -358,7 +356,7 @@ export const useWiredToolsStore = () => {
         serverPreferencesAppliedRef.current = true;
         setAccountPreferences((prevValue) => ({
             ...prevValue,
-            playTestMode: stored.playTestMode,
+            // The stored playtest value never switches the mode on: only the checkbox and :playtest do, in a session.
             showToolbarButton: stored.showToolbarButton,
             showInspectButton: stored.showInspectButton,
             showSystemNotifications: stored.showSystemNotifications,
@@ -455,10 +453,10 @@ export const useWiredToolsStore = () => {
 
     /** Re-reads every box from storage, discarding edits that were never saved, then rebuilds the stacks. */
     const rollbackRoomWired = useCallback(() => {
-        if (!roomSettings.canModify) return;
+        if (!roomSettings.canManageSettings) return;
 
         SendMessageComposer(new WiredRoomStateActionComposer(true));
-    }, [roomSettings.canModify]);
+    }, [roomSettings.canManageSettings]);
 
     const updateUserVariableValue = useCallback(
         (userId: number, variableItemId: number, value: number) => {

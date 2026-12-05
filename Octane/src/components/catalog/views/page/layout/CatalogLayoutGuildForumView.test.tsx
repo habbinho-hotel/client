@@ -6,7 +6,8 @@ import { CatalogLayouGuildForumView } from './CatalogLayoutGuildForumView';
 vi.mock('../../../../../api', () => ({
     GetConfigurationValue: (key: string, fallback: unknown) => (key === 'image.library.url' ? 'https://cdn.example/c_images/' : fallback),
     LocalizeText: (key: string) => key,
-    SanitizeHtml: (value: string) => value
+    SanitizeHtml: (value: string) => value,
+    SanitizeHotelHtml: (value: string) => value
 }));
 
 vi.mock('../../../../../common', () => ({
@@ -91,6 +92,17 @@ describe('guild forum page', () => {
 
         expect(screen.queryByText('catalog.alert.group_has_forum')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'purchase' })).toBeEnabled();
+    });
+
+    it('keeps the group selector reachable before an article is picked', () => {
+        vi.mocked(useCatalogData).mockReturnValue({ currentOffer: null } as any);
+        vi.mocked(useUserGroups).mockReturnValue({ data: [] } as any);
+        selectGroup(null);
+        renderView();
+
+        expect(screen.getByTestId('guild-selector')).toBeInTheDocument();
+        expect(screen.queryByTestId('guild-badge')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'purchase' })).not.toBeInTheDocument();
     });
 
     it('offers nothing to buy without a selectable guild', () => {

@@ -51,7 +51,7 @@ import {
 import { GetCommunication, OctaneEventType } from '@octane/renderer';
 import type { ConnectionStatePhase } from '@octane/renderer';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { registerSharedHook, useSharedHook } from '@/state/useSharedHook';
+import { createSharedFieldsHook, registerSharedHook } from '@/state/useSharedHook';
 import { CreateRoomSession, PlaySound, SendMessageComposer, SoundNames, TryVisitRoom } from '../../api';
 import {
     consumeSnowWarReturnRoom,
@@ -193,8 +193,6 @@ SNOWWAR_SIMULATION.onEventApplied = event =>
 const SNOWWAR_QUEUE_MAX_WAIT_MS = 120000;
 
 let CHAT_MESSAGE_ID = 0;
-
-export const GetSnowWarSimulation = (): SnowWarSimulation => SNOWWAR_SIMULATION;
 
 /** Map a parsed subturn event onto the simulation's positional event shape. */
 const toSimEvent = (event: {
@@ -943,6 +941,6 @@ const useSnowWarState = () =>
     };
 };
 
-export const useSnowWar = () => useSharedHook(useSnowWarState);
+export const useSnowWar = createSharedFieldsHook(useSnowWarState);
 
 registerSharedHook(useSnowWarState);

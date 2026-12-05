@@ -1,6 +1,6 @@
 import { RoomObjectCategory, RoomObjectType } from '@octane/renderer';
 import { FC, useEffect, useState } from 'react';
-import { FurniCategory, GetFurnitureDataForRoomObject, LocalizeText, UseProductItem } from '../../../../api';
+import { FurniCategory, GetUseProductFurniData, LocalizeText, UseProductItem } from '../../../../api';
 import { useRoom } from '../../../../hooks';
 import { ContextMenuHeaderView } from '../context-menu/ContextMenuHeaderView';
 import { ContextMenuListItemView } from '../context-menu/ContextMenuListItemView';
@@ -24,7 +24,7 @@ const PRODUCT_PAGE_FERTILIZE: number = 7;
 export const AvatarInfoUseProductView: FC<AvatarInfoUseProductViewProps> = (props) => {
     const { item = null, updateConfirmingProduct = null, onClose = null } = props;
     const [mode, setMode] = useState(0);
-    const { roomSession = null } = useRoom();
+    const { roomSession = null } = useRoom('roomSession');
 
     const processAction = (name: string) => {
         if (!name) return;
@@ -47,7 +47,7 @@ export const AvatarInfoUseProductView: FC<AvatarInfoUseProductViewProps> = (prop
     useEffect(() => {
         if (!item) return;
 
-        const furniData = GetFurnitureDataForRoomObject(roomSession.roomId, item.requestRoomObjectId, RoomObjectCategory.FLOOR);
+        const furniData = GetUseProductFurniData(roomSession.roomId, item);
 
         if (!furniData) return;
 

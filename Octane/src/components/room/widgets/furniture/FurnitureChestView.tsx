@@ -3,10 +3,8 @@ import {
     ChestCoinsEvent,
     ChestFurniChunkEvent,
     ChestFurniDeltaEvent,
-    ChestLogEvent,
     ChestOpenComposer,
     ChestOpenEvent,
-    ChestRequestLogComposer,
     ChestSaveNotificationsComposer,
     ChestSaveOptionsComposer,
     ChestSaveSettingsComposer,
@@ -21,29 +19,24 @@ import {
     FurnitureFloorUpdateEvent,
     FurnitureListComposer,
     FurnitureType,
-    GetRoomEngine,
-    GetSessionDataManager,
-    IChestFurniStoredItem,
-    RoomObjectCategory,
-    RoomObjectVariable,
+    IChestFurniStoredItem
 } from '@octane/renderer';
 import { FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    GetConfigurationValue,
-    GetRoomSession,
     getWiredChestLayout,
+    snapChestCapacityDraft,
     getWiredChestMaxCapacity,
     getWiredChestOptions,
     getWiredChestRights,
     isStarterChest,
     LocalizeText,
     localizeWithFallback,
-    readWiredChestStuffData,
+    ProductImageUtility,
     SanitizeHtml,
     SendMessageComposer,
     WIRED_CHEST_KIND_COINS,
     WIRED_CHEST_KIND_FURNI,
-    WiredChestKind,
+    WiredChestKind
 } from '../../../../api';
 import darkSceneHigh from '../../../../assets/images/chest/dark_coins_chest_balance_high.png';
 import darkSceneLow from '../../../../assets/images/chest/dark_coins_chest_balance_low.png';
@@ -59,11 +52,12 @@ import gearIcon from '../../../../assets/images/chest/wired_chests_gear_icon.png
 import checkmarkIcon from '../../../../assets/images/reward-track/check.png';
 import wiredIcon from '../../../../assets/images/wiredtools/wired_menu.png';
 import { Column, Flex, LayoutCurrencyIcon, LayoutFurniImageView, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, PIXEL_ART_RENDERING, Text } from '../../../../common';
-import { useMessageEvent, usePurse } from '../../../../hooks';
+import { useActiveRoomSessionSnapshot, useMessageEvent, usePurse, useUserDataSnapshot } from '../../../../hooks';
 import { useWiredToolsState } from '../../../../hooks/wired-tools/useWiredToolsState';
+import { WiredChestTransactionLogView } from '../../../wired-tools/WiredChestTransactionLogView';
 import { ChestButton } from './ChestButton';
 import { ChestAppearanceFields, ChestSelect, ChestSettingsSection } from './ChestSettingsFields';
-import { ChestFurniGroup, chestFurniDisplayName, groupStoredFurni } from './chestFurniGrouping';
+import { ChestFurniGroup, groupStoredFurni } from './chestFurniGrouping';
 import { clampUpgradeQuantity } from './chestUpgradeQuantity';
 import { FurniChestGridItem } from './FurniChestGridItem';
 import { FurniChestSearchBar } from './FurniChestSearchBar';
@@ -71,65 +65,14 @@ import { Checkbox } from '../../../../common/Checkbox';
 import { Select } from '../../../../common/Select';
 import { BaseButton } from '../../../../common/BaseButton';
 import { Hint } from '../../../../common/Tooltip';
+import { Popover, PopoverContent } from '../../../../common/FloatingPopover';
 import '../../../../css/room/FurniWindowsCAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
-
-interface ChestLogRow {
-    type: string;
-    timestamp: number;
-    userName: string;
-    withdrawn: number;
-    deposited: number;
-}
-
-const CREDITS = -1;
-const NON_DIGITS = /\D/g;
-/** Matches the server's per-purchase cap. */
-const MAX_UPGRADES_PER_PURCHASE = 10;
-/** Coin chests stop at 100000 capacity and furni chests at 10000. */
-const COIN_MAX_CAPACITY = 100_000;
-const FURNI_MAX_CAPACITY = 10_000;
-const LOCK_INFO_RULES = [1, 2, 3, 4, 5, 6, 7].map((n) => `wiredchests.lock_info.rule_${ n }`);
-const CAPACITY_INFO_RULES = [1, 2, 3, 4].map((n) => `wiredchests.capacity_info.rule_${ n }`);
-const FURNI_SEARCH_THRESHOLD = 31;
-const COST_CREDITS = 10;
-const COST_DIAMONDS = 10;
-
-const furniName = (baseItemId: number, wallItem = false): string => {
-    const data = wallItem
-        ? GetSessionDataManager().getWallItemData(baseItemId)
-        : GetSessionDataManager().getFloorItemData(baseItemId);
-    return data?.name || `#${baseItemId}`;
-};
-
-const groupLabel = (group: ChestFurniGroup): string =>
-    chestFurniDisplayName(
-        group,
-        LocalizeText,
-        (id) => furniName(id, false),
-        (id) => furniName(id, true),
-    );
-
-const configNumber = (key: string): number | null => {
-    const value = GetConfigurationValue<number>(key, null);
-
-    return typeof value === 'number' && Number.isFinite(value) ? value : null;
-};
-
-/** The chest furni as the room engine holds it: stuff data map, owner and furni type. */
-const readChestObject = (chestId: number) => {
-    const roomId = GetRoomSession()?.roomId ?? -1;
-    const roomObject = chestId > 0 && roomId >= 0 ? GetRoomEngine().getRoomObject(roomId, chestId, RoomObjectCategory.FLOOR) : null;
-    const model = roomObject?.model ?? null;
-    const typeId = model?.getValue<number>(RoomObjectVariable.FURNITURE_TYPE_ID) ?? 0;
-
-    return {
-        data: readWiredChestStuffData(model?.getValue<Record<string, string>>(RoomObjectVariable.FURNITURE_DATA)),
-        ownerId: model?.getValue<number>(RoomObjectVariable.FURNITURE_OWNER_ID) ?? -1,
-        typeId,
-        className: (typeId > 0 && GetSessionDataManager().getFloorItemData(typeId)?.className) || '',
-    };
-};
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldChestCheckRow, HandheldChestConfirm, HandheldChestPage, HandheldChestView } from './handheld/HandheldChestView';
+import { HandheldFurniButton, HandheldFurniSection } from './handheld/HandheldFurniDialogParts';
+import { CAPACITY_INFO_RULES, COIN_MAX_CAPACITY, configNumber, COST_CREDITS, COST_DIAMONDS, CREDITS, FURNI_MAX_CAPACITY, FURNI_SEARCH_THRESHOLD, groupLabel, LOCK_INFO_RULES, MAX_UPGRADES_PER_PURCHASE, NON_DIGITS, plainText, readChestObject } from './FurnitureChest.helpers';
 
 /**
  * The wired chest window, after AIR WiredChestController / WiredChestWrapperView (WIN63-202610131318-860371703).
@@ -175,12 +118,13 @@ export const FurnitureChestView: FC = () => {
 
     const [showUpgrade, setShowUpgrade] = useState(false);
     const [showLog, setShowLog] = useState(false);
-    const [logRows, setLogRows] = useState<ChestLogRow[]>([]);
     const [chosenUpgradeQty, setUpgradeQty] = useState(1);
     const [confirmWithdrawAll, setConfirmWithdrawAll] = useState(false);
     const [confirmLock, setConfirmLock] = useState<null | boolean>(null);
     const [showLockInfo, setShowLockInfo] = useState(false);
+    const lockInfoButtonRef = useRef<HTMLButtonElement>(null);
     const [upgradeResult, setUpgradeResult] = useState('');
+    const closeRef = useRef<(() => void) | null>(null);
     /** null shows the saved capacity; a string is what the owner is typing. */
     const [capacityDraft, setCapacityDraft] = useState<string | null>(null);
     const [furniSearchDraft, setFurniSearchDraft] = useState('');
@@ -189,10 +133,13 @@ export const FurnitureChestView: FC = () => {
     /** The chest a ChestOpen (1595) was sent for; only its 988 / 44 answers open the window. */
     const openingIdRef = useRef(-1);
 
-    const { getCurrencyAmount } = usePurse();
+    const { getCurrencyAmount } = usePurse('getCurrencyAmount');
     const creditsWallet = getCurrencyAmount(-1);
     const diamondsWallet = getCurrencyAmount(5);
     const { roomSettings } = useWiredToolsState();
+    const isHandheld = useIsHandheld();
+    const { userId: sessionUserId } = useUserDataSnapshot();
+    const isRoomOwner = !!useActiveRoomSessionSnapshot()?.isRoomOwner;
 
     const chestObject = readChestObject(itemId);
     const stuff = chestObject.data;
@@ -200,17 +147,41 @@ export const FurnitureChestView: FC = () => {
     const isStarter = isStarterChest(chestObject.className);
     const capacityMax = getWiredChestMaxCapacity(kind, isStarter, stuff.capacityLevel, configNumber);
     const capacity = stuff.capacity > 0 ? Math.min(stuff.capacity, capacityMax) : capacityMax;
+    // AIR's "space used" shows the capacity the chest stores, not one cut down to the current maximum.
+    const storedCapacity = stuff.capacity > 0 ? stuff.capacity : capacityMax;
     const used = isFurni ? storedFurniItems.length : coins;
-    const isOwner = chestObject.ownerId > 0 && chestObject.ownerId === GetSessionDataManager().userId;
+    const isOwner = chestObject.ownerId > 0 && chestObject.ownerId === sessionUserId;
     const rights = getWiredChestRights({
         owner: isOwner,
-        roomOwner: !!GetRoomSession()?.isRoomOwner,
+        roomOwner: isRoomOwner,
         hasWiredRead: !!roomSettings?.canInspect,
         hasWiredWrite: !!roomSettings?.canModify,
         empty: used <= 0,
         data: stuff,
     });
     const layout = getWiredChestLayout(rights.canRead, stuff.wiredEnabled, kind);
+
+    // AIR viewingChestUpdated: a viewer who loses the right to read the chest is shown out, unless everyone may
+    // open it. Only a lost right counts, so a window that is still loading its data stays open.
+    const mayView = rights.canRead || stuff.everyoneCanOpen;
+    const couldViewRef = useRef(false);
+
+    useEffect(() => {
+        if (itemId < 0) {
+            couldViewRef.current = false;
+
+            return;
+        }
+
+        if (couldViewRef.current && !mayView) {
+            couldViewRef.current = false;
+            closeRef.current?.();
+
+            return;
+        }
+
+        couldViewRef.current = mayView;
+    }, [itemId, mayView]);
 
     const furniEntries = useMemo(() => (isFurni ? groupStoredFurni(storedFurniItems) : []), [isFurni, storedFurniItems]);
 
@@ -371,12 +342,6 @@ export const FurnitureChestView: FC = () => {
         );
     });
 
-    useMessageEvent<ChestLogEvent>(ChestLogEvent, (event) => {
-        const p = event.getParser();
-        setLogRows(p.rows.map((r) => ({ ...r })));
-        setShowLog(true);
-    });
-
     // ChestSettingsUpdated (2159) arrives only for a successful save and closes the matching frame; a refused save
     // leaves the frame open.
     useMessageEvent<ChestSettingsUpdatedEvent>(ChestSettingsUpdatedEvent, (event) => {
@@ -417,6 +382,7 @@ export const FurnitureChestView: FC = () => {
         setStoredFurniItems([]);
         setCoins(0);
     };
+    closeRef.current = close;
     const openSettings = () => {
         setName(stuff.name);
         setDescription(stuff.description);
@@ -530,11 +496,355 @@ export const FurnitureChestView: FC = () => {
         SendMessageComposer(new ChestUpgradeCapacityComposer(itemId, upgradeQty));
     };
 
+    if (isHandheld) {
+        const upgradeQuantityLabel = LocalizeText('wiredchests.quantity');
+        const pages: HandheldChestPage[] = [];
+
+        if (showUpgrade) {
+            pages.push({
+                title: LocalizeText('wiredchests.upgrade.title'),
+                onBack: () => setShowUpgrade(false),
+                actions: (
+                    <>
+                        <HandheldFurniButton onClick={() => setShowUpgrade(false)}>{LocalizeText('wiredchests.cancel')}</HandheldFurniButton>
+                        <HandheldFurniButton disabled={!!upgradeError} tone="primary" onClick={buyUpgrade}>
+                            {LocalizeText('wiredchests.upgrade.buy')}
+                        </HandheldFurniButton>
+                    </>
+                ),
+                content: (
+                    <HandheldFurniSection>
+                        <div className="octane-handheld-fd-chest__upgrade">
+                            <div className="octane-handheld-fd-chest__upgrade-picture">
+                                {chestObject.typeId > 0 && <LayoutFurniImageView productType={FurnitureType.FLOOR} productClassId={chestObject.typeId} direction={2} />}
+                            </div>
+                            <div className="octane-handheld-fd-chest__upgrade-texts">
+                                <span className="octane-handheld-fd__headline">
+                                    {LocalizeText('wiredchests.upgrade.capacity.extra', ['purchase_capacity'], [String(upgradeStep * upgradeQty)])}
+                                </span>
+                                <span className="octane-handheld-fd__hint">{LocalizeText('wiredchests.upgrade.capacity.current', ['current_capacity'], [String(capacityMax)])}</span>
+                                <span className="octane-handheld-fd__hint">
+                                    {LocalizeText('wiredchests.upgrade.capacity.new', ['new_capacity'], [String(capacityMax + upgradeStep * upgradeQty)])}
+                                </span>
+                            </div>
+                        </div>
+                        <span className="octane-handheld-fd__caption">{upgradeQuantityLabel}</span>
+                        <Select aria-label={upgradeQuantityLabel} className="form-select form-select-sm" value={upgradeQty} onChange={(e) => setUpgradeQty(parseInt(e.target.value, 10))}>
+                            {upgradeOptions.map((q) => (
+                                <option key={q} value={q}>
+                                    {q}
+                                </option>
+                            ))}
+                        </Select>
+                        <div className="octane-handheld-fd-chest__price">
+                            <strong>{COST_CREDITS * upgradeQty}</strong>
+                            <LayoutCurrencyIcon type={-1} />
+                            <strong>+ {COST_DIAMONDS * upgradeQty}</strong>
+                            <LayoutCurrencyIcon type={5} />
+                        </div>
+                        {upgradeError && <p className="octane-handheld-fd__text is-error">{LocalizeText('wiredchests.upgrade.error', ['reason'], [localizeWithFallback(upgradeError, '')])}</p>}
+                        {upgradeResult && <p className="octane-handheld-fd__text is-error">{upgradeResult}</p>}
+                    </HandheldFurniSection>
+                )
+            });
+        }
+
+        if (showNotifications) {
+            pages.push({
+                title: LocalizeText('wiredchests.notification_settings.title', ['chest_type'], [chestTypeLabel]),
+                onBack: () => setShowNotifications(false),
+                actions: (
+                    <>
+                        <HandheldFurniButton onClick={() => setShowNotifications(false)}>{LocalizeText('wiredchests.cancel')}</HandheldFurniButton>
+                        <HandheldFurniButton tone="primary" onClick={saveNotifications}>
+                            {LocalizeText('wiredchests.ready')}
+                        </HandheldFurniButton>
+                    </>
+                ),
+                content: (
+                    <>
+                        <HandheldFurniSection caption={LocalizeText('wiredchests.notification_settings.notification_info')}>
+                            <p className="octane-handheld-fd__text">{LocalizeText('wiredchests.notification_settings.notification_info.desc')}</p>
+                        </HandheldFurniSection>
+                        <HandheldFurniSection caption={LocalizeText('wiredchests.notification_settings.enable_notifications.generic')}>
+                            <HandheldChestCheckRow checked={notifyFull} label={LocalizeText('wiredchests.notification_settings.enable_notifications.generic.0')} onChange={setNotifyFull} />
+                            <HandheldChestCheckRow checked={notifyDonation} label={LocalizeText('wiredchests.notification_settings.enable_notifications.generic.1')} onChange={setNotifyDonation} />
+                        </HandheldFurniSection>
+                        <HandheldFurniSection caption={LocalizeText('wiredchests.notification_settings.enable_notifications.wired')}>
+                            <HandheldChestCheckRow checked={notifyWithdraw} disabled={!stuff.wiredEnabled} label={LocalizeText('wiredchests.notification_settings.enable_notifications.wired.0')} onChange={setNotifyWithdraw} />
+                            <HandheldChestCheckRow checked={notifyEmpty} disabled={!stuff.wiredEnabled} label={LocalizeText('wiredchests.notification_settings.enable_notifications.wired.1')} onChange={setNotifyEmpty} />
+                            <HandheldChestCheckRow checked={notifyWired} disabled={!stuff.wiredEnabled} label={LocalizeText('wiredchests.notification_settings.enable_notifications.wired.2')} onChange={setNotifyWired} />
+                        </HandheldFurniSection>
+                        <HandheldFurniSection caption={LocalizeText('wiredchests.notification_settings.notification_mode.when')}>
+                            <ChestSelect<number> label={LocalizeText('wiredchests.notification_settings.notification_mode.when')} value={notifyMode} options={notifyModes} onSelect={setNotifyMode} />
+                        </HandheldFurniSection>
+                    </>
+                )
+            });
+        }
+
+        if (showSettings) {
+            pages.push({
+                title: LocalizeText('wiredchests.settings.title', ['chest_type'], [chestTypeLabel]),
+                onBack: () => setShowSettings(false),
+                actions: (
+                    <>
+                        <HandheldFurniButton onClick={() => setShowSettings(false)}>{LocalizeText('wiredchests.cancel')}</HandheldFurniButton>
+                        <HandheldFurniButton tone="primary" onClick={saveSettings}>
+                            {LocalizeText('wiredchests.ready')}
+                        </HandheldFurniButton>
+                    </>
+                ),
+                content: (
+                    <>
+                        <HandheldFurniSection caption={LocalizeText('wiredchests.settings.access')}>
+                            <HandheldChestCheckRow checked={accessOpen} label={LocalizeText('wiredchests.settings.access.open')} onChange={setAccessOpen} />
+                            <HandheldChestCheckRow checked={accessDonate} label={LocalizeText('wiredchests.settings.access.donate')} onChange={setAccessDonate} />
+                        </HandheldFurniSection>
+                        <HandheldFurniSection caption={LocalizeText('wiredchests.settings.info')}>
+                            <label className="octane-handheld-fd-chest__labelled">
+                                <span className="octane-handheld-fd__caption">{LocalizeText('wiredchests.settings.info.name')}</span>
+                                <input className="octane-handheld-fd__field" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} />
+                            </label>
+                            <label className="octane-handheld-fd-chest__labelled">
+                                <span className="octane-handheld-fd__caption">{LocalizeText('wiredchests.settings.info.desc')}</span>
+                                <textarea className="octane-handheld-fd__field is-area" maxLength={200} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+                            </label>
+                        </HandheldFurniSection>
+                        <HandheldFurniSection caption={LocalizeText('wiredchests.settings.appearance')} className="octane-handheld-fd-chest__appearance">
+                            <ChestAppearanceFields isFurni={isFurni} state={appearanceState} previewMode={previewMode} previewAmount={previewAmount}
+                                onStateChange={setAppearanceState} onPreviewModeChange={setPreviewMode} onPreviewAmountChange={setPreviewAmount} />
+                        </HandheldFurniSection>
+                        <HandheldFurniSection caption={localizeWithFallback('wiredchests.settings.wired', 'Wired transactions')}>
+                            <div className="octane-handheld-fd-chest__wired">
+                                <HandheldFurniButton disabled={wiredUpgradeDisabled} onClick={() => setConfirmWiredUpgrade(true)}>
+                                    <img alt="" draggable={false} src={wiredIcon} />
+                                    {localizeWithFallback('wiredchests.settings.wired.upgrade', 'Upgrade to Wired Chest')}
+                                </HandheldFurniButton>
+                                {wiredUpgradeDisabled && <img alt="" className="octane-handheld-fd-chest__check-mark" draggable={false} src={checkmarkIcon} />}
+                            </div>
+                        </HandheldFurniSection>
+                    </>
+                )
+            });
+        }
+
+        const confirms: HandheldChestConfirm[] = [];
+
+        if (showLockInfo) {
+            confirms.push({
+                key: 'lock-info',
+                title: localizeWithFallback('wiredchests.lock_info.title', 'About locking'),
+                onClose: () => setShowLockInfo(false),
+                actions: <HandheldFurniButton tone="primary" onClick={() => setShowLockInfo(false)}>{localizeWithFallback('generic.ok', 'OK')}</HandheldFurniButton>,
+                content: (
+                    <>
+                        <p className="octane-handheld-fd__text">{plainText(localizeWithFallback('wiredchests.lock_info.desc', ''))}</p>
+                        <ul className="octane-handheld-fd-chest__rules">
+                            {LOCK_INFO_RULES.map((key) => (
+                                <li key={key}>{plainText(localizeWithFallback(key, ''))}</li>
+                            ))}
+                        </ul>
+                        <span className="octane-handheld-fd__headline">{localizeWithFallback('wiredchests.capacity_info.title', 'About capacity')}</span>
+                        <p className="octane-handheld-fd__text">{plainText(localizeWithFallback('wiredchests.capacity_info.desc', ''))}</p>
+                        <ul className="octane-handheld-fd-chest__rules">
+                            {CAPACITY_INFO_RULES.map((key) => (
+                                <li key={key}>{plainText(localizeWithFallback(key, ''))}</li>
+                            ))}
+                        </ul>
+                    </>
+                )
+            });
+        }
+
+        if (confirmWiredUpgrade && showSettings) {
+            confirms.push({
+                key: 'wired-upgrade',
+                title: localizeWithFallback('wiredchests.upgrade.title', 'Chest upgrade'),
+                onClose: () => setConfirmWiredUpgrade(false),
+                actions: (
+                    <>
+                        <HandheldFurniButton onClick={() => setConfirmWiredUpgrade(false)}>{LocalizeText('wiredchests.cancel')}</HandheldFurniButton>
+                        <HandheldFurniButton disabled={isStarter || wiredUpgradeBuying} tone="primary" onClick={buyWiredUpgrade}>
+                            {LocalizeText('wiredchests.upgrade.buy')}
+                        </HandheldFurniButton>
+                    </>
+                ),
+                content: (
+                    <>
+                        <div className="octane-handheld-fd-chest__upgrade">
+                            <div className="octane-handheld-fd-chest__upgrade-picture">
+                                {chestObject.typeId > 0 && <LayoutFurniImageView productType={FurnitureType.FLOOR} productClassId={chestObject.typeId} direction={2} />}
+                            </div>
+                            <span className="octane-handheld-fd__headline">{LocalizeText('wiredchests.upgrade.wired.info')}</span>
+                        </div>
+                        <p className="octane-handheld-fd__text" dangerouslySetInnerHTML={{ __html: SanitizeHtml(LocalizeText('wiredchests.big_fat_warning')) }} />
+                        <span className="octane-handheld-fd__headline">{LocalizeText('wiredchests.upgrade.wired.cost')}</span>
+                        {isStarter && (
+                            <p className="octane-handheld-fd__text is-error">
+                                {LocalizeText('wiredchests.upgrade.wired.error', ['reason'], [LocalizeText('wiredchests.upgrade.wired.error.reason.rookie_chest')])}
+                            </p>
+                        )}
+                    </>
+                )
+            });
+        }
+
+        if (confirmLock !== null) {
+            confirms.push({
+                key: 'lock',
+                title: localizeWithFallback(confirmLock ? 'wiredchests.lock.confirm.title' : 'wiredchests.unlock.confirm.title', ''),
+                onClose: () => setConfirmLock(null),
+                actions: (
+                    <>
+                        <HandheldFurniButton onClick={() => setConfirmLock(null)}>{LocalizeText('wiredchests.cancel')}</HandheldFurniButton>
+                        <HandheldFurniButton
+                            tone="primary"
+                            onClick={() => {
+                                saveOptions({ locked: confirmLock });
+                                setConfirmLock(null);
+                            }}
+                        >
+                            {LocalizeText('wiredchests.ready')}
+                        </HandheldFurniButton>
+                    </>
+                ),
+                content: <p className="octane-handheld-fd__text">{localizeWithFallback(confirmLock ? 'wiredchests.lock.confirm.desc' : 'wiredchests.unlock.confirm.desc', '')}</p>
+            });
+        }
+
+        if (confirmWithdrawAll) {
+            confirms.push({
+                key: 'withdraw-all',
+                title: LocalizeText('wiredchests.withdraw_all.confirm.title'),
+                onClose: () => setConfirmWithdrawAll(false),
+                actions: (
+                    <>
+                        <HandheldFurniButton onClick={() => setConfirmWithdrawAll(false)}>{LocalizeText('wiredchests.cancel')}</HandheldFurniButton>
+                        <HandheldFurniButton tone="danger" onClick={doWithdrawAll}>
+                            {LocalizeText('wiredchests.withdraw_all.confirm.yes')}
+                        </HandheldFurniButton>
+                    </>
+                ),
+                content: <p className="octane-handheld-fd__text">{LocalizeText(isFurni ? 'wiredchests.withdraw_all.confirm.desc_furni' : 'wiredchests.withdraw_all.confirm.desc')}</p>
+            });
+        }
+
+        return (
+            <>
+                <HandheldChestView
+                    balanceLabel={LocalizeText('wiredchests.balance')}
+                    capacity={
+                        layout.showCapacityOptions
+                            ? {
+                                  label: localizeWithFallback('wiredchests.capacity', 'Chest capacity:'),
+                                  value: capacityDraft ?? String(capacity),
+                                  disabled: !isOwner,
+                                  onChange: (value) => setCapacityDraft(snapChestCapacityDraft(value.replace(NON_DIGITS, ''), capacityMax)),
+                                  onCommit: commitCapacity,
+                                  maxLabel: LocalizeText('wiredchests.max_capacity', ['max_capacity'], [String(capacityMax)]),
+                                  upgradeLabel: isOwner ? LocalizeText('wiredchests.upgrade_capacity') : localizeWithFallback('wiredchests.upgrade.error.reason.not_owner', LocalizeText('wiredchests.upgrade_capacity')),
+                                  upgradeDisabled: !isOwner,
+                                  onUpgrade: () => setShowUpgrade(true),
+                                  usedLabel: LocalizeText('wiredchests.space_used2', ['count', 'total'], [String(used), String(storedCapacity)])
+                              }
+                            : null
+                    }
+                    coins={coins}
+                    confirms={confirms}
+                    description={stuff.description || LocalizeText('wiredchests.description_placeholder')}
+                    emptyPicture={furniEmptyScene}
+                    emptyText={localizeWithFallback('wiredchests.furni_chest.no_items', 'No items stored')}
+                    footer={[
+                        ...(layout.showWithdrawAll ? [{ key: 'withdraw-all', label: LocalizeText('wiredchests.withdraw_all'), disabled: !rights.canWithdraw, onClick: withdrawAll }] : []),
+                        { key: 'deposit', label: LocalizeText(layout.depositKey), disabled: !rights.canDeposit, onClick: startDeposit },
+                        ...(layout.showLogs ? [{ key: 'logs', label: LocalizeText('wiredchests.view_logs'), disabled: !rights.canRead, onClick: () => setShowLog(true) }] : [])
+                    ]}
+                    isFurni={isFurni}
+                    lockedNotice={
+                        stuff.locked && !isOwner
+                            ? localizeWithFallback('wiredchests.locked.notice', 'This chest is locked. Nothing goes in or out by hand until it is unlocked.')
+                            : null
+                    }
+                    locking={
+                        layout.showLockingOptions
+                            ? {
+                                  lock: { label: localizeWithFallback('wiredchests.lock_chest', 'Lock this chest'), checked: stuff.locked, disabled: !rights.canToggleLock, onChange: (next) => setConfirmLock(next) },
+                                  autoLock: {
+                                      label: localizeWithFallback('wiredchests.auto_lock_chest', 'Lock the chest automatically when the owner leaves the room'),
+                                      checked: stuff.autoLock,
+                                      disabled: !isOwner,
+                                      onChange: (next) => saveOptions({ autoLock: next })
+                                  },
+                                  infoLabel: localizeWithFallback('wiredchests.lock_info.title', 'About locking'),
+                                  onInfo: () => setShowLockInfo(true)
+                              }
+                            : null
+                    }
+                    notifications={
+                        layout.showNotificationSettings
+                            ? { label: LocalizeText('wiredchests.notifications.button'), icon: bellIcon, disabled: !isOwner, onClick: openNotifications }
+                            : null
+                    }
+                    page={pages[0] ?? null}
+                    scene={sceneImg}
+                    search={
+                        showFurniSearch
+                            ? {
+                                  draft: furniSearchDraft,
+                                  onDraft: setFurniSearchDraft,
+                                  onApply: setFurniSearchQuery,
+                                  onClear: () => {
+                                      setFurniSearchDraft('');
+                                      setFurniSearchQuery('');
+                                  }
+                              }
+                            : null
+                    }
+                    selected={
+                        selectedGroup
+                            ? {
+                                  label: groupLabel(selectedGroup),
+                                  picture: (
+                                      <LayoutFurniImageView
+                                          productType={selectedGroup.wallItem ? 'i' : 's'}
+                                          productClassId={selectedGroup.baseItemId}
+                                          extraData={selectedGroup.legacyPosterId}
+                                          direction={2}
+                                          scale={1}
+                                      />
+                                  )
+                              }
+                            : null
+                    }
+                    selectedKey={selectedFurniKey}
+                    settings={layout.showSettings ? { label: LocalizeText('wiredchests.settings.button'), icon: gearIcon, disabled: !isOwner, onClick: openSettings } : null}
+                    tiles={visibleFurniEntries.map((f) => ({
+                        key: f.key,
+                        label: groupLabel(f),
+                        imageUrl: ProductImageUtility.getProductImageUrl(f.wallItem ? FurnitureType.WALL : FurnitureType.FLOOR, f.baseItemId, f.legacyPosterId),
+                        quantity: f.quantity,
+                        uniqueNumber: f.sample?.stuffData?.uniqueNumber ?? 0
+                    }))}
+                    title={chestName}
+                    withdrawAmount={isFurni ? furniWithdrawAmount : withdrawAmount}
+                    withdrawDisabled={isFurni ? !rights.canWithdraw || !selectedGroup || selectedFurniQty <= 0 : !rights.canWithdraw}
+                    withdrawLabel={LocalizeText('wiredchests.withdraw')}
+                    onClose={close}
+                    onSelect={setSelectedFurniKey}
+                    onWithdraw={isFurni ? withdrawFurni : withdraw}
+                    onWithdrawAmount={isFurni ? setFurniWithdrawAmount : setWithdrawAmount}
+                />
+                {showLog && <WiredChestTransactionLogView chestId={itemId} onClose={() => setShowLog(false)} />}
+            </>
+        );
+    }
+
     return (
         <NativeTextTree>
             <>
                 {/* ===== MAIN WINDOW ===== */}
-                <OctaneCardView className="octane-widget-chest" theme="primary-slim" style={{ width: 460 }}>
+                <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-widget-chest" theme="primary-slim" style={{ width: 460 }}>
                     <OctaneCardHeaderView headerText={chestName} onCloseClick={close} />
                     <OctaneCardContentView>
                         {stuff.locked && !isOwner && (
@@ -739,8 +1049,8 @@ export const FurnitureChestView: FC = () => {
                                 <Hint content={localizeWithFallback('wiredchests.lock_info.title', 'About locking')}><BaseButton aria-label={localizeWithFallback('wiredchests.lock_info.title', 'About locking')}
                                     type="button"
                                     className="octane-chest__info-button"
-                               
-                                    onClick={() => setShowLockInfo((v) => !v)}
+                                    ref={lockInfoButtonRef}
+                                    onClick={() => setShowLockInfo(true)}
                                 >
                                     i
                                 </BaseButton></Hint>
@@ -757,7 +1067,7 @@ export const FurnitureChestView: FC = () => {
                                         type="text"
                                         disabled={!isOwner}
                                         value={capacityDraft ?? String(capacity)}
-                                        onChange={(e) => setCapacityDraft(e.target.value.replace(NON_DIGITS, ''))}
+                                        onChange={(e) => setCapacityDraft(snapChestCapacityDraft(e.target.value.replace(NON_DIGITS, ''), capacityMax))}
                                         onBlur={commitCapacity}
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter') commitCapacity();
@@ -783,7 +1093,7 @@ export const FurnitureChestView: FC = () => {
                                 </Flex>
                             </Flex>
                             <Text small style={{ opacity: 0.6 }}>
-                                {LocalizeText('wiredchests.space_used2', ['count', 'total'], [String(used), String(capacity)])}
+                                {LocalizeText('wiredchests.space_used2', ['count', 'total'], [String(used), String(storedCapacity)])}
                             </Text>
                             </>}
                             <div className="octane-chest__footer-row">
@@ -799,7 +1109,7 @@ export const FurnitureChestView: FC = () => {
                                 </div>
                                 {/* AIR view_logs_btn: shown and enabled for whoever may read the chest. */}
                                 {layout.showLogs && (
-                                    <ChestButton wide footer disabled={!rights.canRead} onClick={() => SendMessageComposer(new ChestRequestLogComposer(itemId))}>
+                                    <ChestButton wide footer disabled={!rights.canRead} onClick={() => setShowLog(true)}>
                                         {LocalizeText('wiredchests.view_logs')}
                                     </ChestButton>
                                 )}
@@ -810,7 +1120,7 @@ export const FurnitureChestView: FC = () => {
 
                 {/* ===== SETTINGS ===== */}
                 {showSettings && (
-                    <OctaneCardView className="octane-widget-chest-settings octane-chest-settings" theme="primary-slim" frameStyle={3} isResizable={false} style={{ width: 300 }}>
+                    <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-widget-chest-settings octane-chest-settings" theme="primary-slim" frameStyle={3} isResizable={false} style={{ width: 300 }}>
                         <OctaneCardHeaderView
                             headerText={LocalizeText('wiredchests.settings.title', ['chest_type'], [chestTypeLabel])}
                             onCloseClick={() => setShowSettings(false)}
@@ -865,7 +1175,7 @@ export const FurnitureChestView: FC = () => {
 
                 {/* ===== NOTIFICATIONS ===== */}
                 {showNotifications && (
-                    <OctaneCardView className="octane-widget-chest-notifications octane-chest-settings" theme="primary-slim" frameStyle={3} isResizable={false} style={{ width: 350 }}>
+                    <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-widget-chest-notifications octane-chest-settings" theme="primary-slim" frameStyle={3} isResizable={false} style={{ width: 350 }}>
                         <OctaneCardHeaderView
                             headerText={LocalizeText('wiredchests.notification_settings.title', ['chest_type'], [chestTypeLabel])}
                             onCloseClick={() => setShowNotifications(false)}
@@ -919,7 +1229,7 @@ export const FurnitureChestView: FC = () => {
 
                 {/* ===== UPGRADE ===== */}
                 {showUpgrade && (
-                    <OctaneCardView className="octane-widget-chest-upgrade" theme="primary-slim" style={{ width: 340 }}>
+                    <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-widget-chest-upgrade" theme="primary-slim" style={{ width: 340 }}>
                         <OctaneCardHeaderView headerText={LocalizeText('wiredchests.upgrade.title')} onCloseClick={() => setShowUpgrade(false)} />
                         <OctaneCardContentView>
                             <Column gap={2}>
@@ -991,60 +1301,12 @@ export const FurnitureChestView: FC = () => {
                     </OctaneCardView>
                 )}
 
-                {/* ===== LOG ===== */}
-                {showLog && (
-                    <OctaneCardView className="octane-widget-chest-log" theme="primary-slim" style={{ width: 520 }}>
-                        <OctaneCardHeaderView headerText={LocalizeText('wiredchests.logs.title')} onCloseClick={() => setShowLog(false)} />
-                        <OctaneCardContentView>
-                            <Column gap={1}>
-                                <Text small>{LocalizeText('wiredchests.logs.chest_id', ['id'], [String(itemId)])}</Text>
-                                <Flex gap={2} className="border-b pb-1">
-                                    <Text bold className="w-20">
-                                        {LocalizeText('wiredchests.logs.col.type')}
-                                    </Text>
-                                    <Text bold className="w-24">
-                                        {LocalizeText('wiredchests.logs.col.timestamp')}
-                                    </Text>
-                                    <Text bold className="grow!">
-                                        {LocalizeText('wiredchests.logs.col.username')}
-                                    </Text>
-                                    <Text bold className="w-16">
-                                        {LocalizeText('wiredchests.logs.col.withdraws')}
-                                    </Text>
-                                    <Text bold className="w-16">
-                                        {LocalizeText('wiredchests.logs.col.deposits')}
-                                    </Text>
-                                </Flex>
-                                {logRows.length === 0 && <Text small>{LocalizeText('wiredchests.logs.empty')}</Text>}
-                                {logRows.map((r, i) => (
-                                    <Flex key={i} gap={2}>
-                                        <Text small className="w-20">
-                                            {r.type === 'withdraw'
-                                                ? LocalizeText('wiredchests.logs.type.withdraw')
-                                                : LocalizeText('wiredchests.logs.type.deposit')}
-                                        </Text>
-                                        <Text small className="w-24">
-                                            {new Date(r.timestamp * 1000).toLocaleString()}
-                                        </Text>
-                                        <Text small className="grow!">
-                                            {r.userName}
-                                        </Text>
-                                        <Text small className="w-16">
-                                            {r.withdrawn || ''}
-                                        </Text>
-                                        <Text small className="w-16">
-                                            {r.deposited || ''}
-                                        </Text>
-                                    </Flex>
-                                ))}
-                            </Column>
-                        </OctaneCardContentView>
-                    </OctaneCardView>
-                )}
+                {/* ===== LOG (AIR WiredTransactionLogsView, opened by view_logs_btn): the chest's transactions, paged ===== */}
+                {showLog && <WiredChestTransactionLogView chestId={itemId} onClose={() => setShowLog(false)} />}
 
                 {/* ===== WIRED UPGRADE CONFIRM (AIR WiredChestWiredUpdateConfirmationView) ===== */}
                 {confirmWiredUpgrade && showSettings && (
-                    <OctaneCardView className="octane-widget-chest-confirm" theme="primary-slim" style={{ width: 360 }}>
+                    <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-widget-chest-confirm" theme="primary-slim" style={{ width: 360 }}>
                         <OctaneCardHeaderView
                             headerText={localizeWithFallback('wiredchests.upgrade.title', 'Chest upgrade')}
                             onCloseClick={() => setConfirmWiredUpgrade(false)}
@@ -1090,7 +1352,7 @@ export const FurnitureChestView: FC = () => {
                 )}
 
                 {confirmLock !== null && (
-                    <OctaneCardView className="octane-widget-chest-confirm" theme="primary-slim" style={{ width: 340 }}>
+                    <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-widget-chest-confirm" theme="primary-slim" style={{ width: 340 }}>
                         <OctaneCardHeaderView
                             headerText={localizeWithFallback(
                                 confirmLock ? 'wiredchests.lock.confirm.title' : 'wiredchests.unlock.confirm.title',
@@ -1125,38 +1387,34 @@ export const FurnitureChestView: FC = () => {
                     </OctaneCardView>
                 )}
 
-                {showLockInfo && (
-                    <OctaneCardView className="octane-widget-chest-info" theme="primary-slim" style={{ width: 400 }}>
-                        <OctaneCardHeaderView
-                            headerText={localizeWithFallback('wiredchests.lock_info.title', 'About locking')}
-                            onCloseClick={() => setShowLockInfo(false)}
-                        />
-                        <OctaneCardContentView>
-                            <Column gap={2}>
-                                <Text small>{localizeWithFallback('wiredchests.lock_info.desc', '')}</Text>
-                                <ul className="octane-chest__rules">
-                                    {LOCK_INFO_RULES.map((key) => (
-                                        <li key={key}>
-                                            <Text small>{localizeWithFallback(key, '')}</Text>
-                                        </li>
-                                    ))}
-                                </ul>
-                                <Text bold className="octane-chest__title">{localizeWithFallback('wiredchests.capacity_info.title', 'About capacity')}</Text>
-                                <Text small>{localizeWithFallback('wiredchests.capacity_info.desc', '')}</Text>
-                                <ul className="octane-chest__rules">
-                                    {CAPACITY_INFO_RULES.map((key) => (
-                                        <li key={key}>
-                                            <Text small>{localizeWithFallback(key, '')}</Text>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </Column>
-                        </OctaneCardContentView>
-                    </OctaneCardView>
-                )}
+                {/* AIR lock_info_bubble: a bubble beside the info button that closes when it loses focus. */}
+                <Popover open={showLockInfo} onOpenChange={setShowLockInfo}>
+                    <PopoverContent align="center" anchor={lockInfoButtonRef} className="octane-chest__info-bubble" positionerClassName="octane-chest__info-bubble-positioner" side="right" sideOffset={8}>
+                        <Text bold className="octane-chest__title">{localizeWithFallback('wiredchests.lock_info.title', 'About locking')}</Text>
+                        <Column gap={2}>
+                        <Text small>{localizeWithFallback('wiredchests.lock_info.desc', '')}</Text>
+                        <ul className="octane-chest__rules">
+                            {LOCK_INFO_RULES.map((key) => (
+                                <li key={key}>
+                                    <Text small>{localizeWithFallback(key, '')}</Text>
+                                </li>
+                            ))}
+                        </ul>
+                        <Text bold className="octane-chest__title">{localizeWithFallback('wiredchests.capacity_info.title', 'About capacity')}</Text>
+                        <Text small>{localizeWithFallback('wiredchests.capacity_info.desc', '')}</Text>
+                        <ul className="octane-chest__rules">
+                            {CAPACITY_INFO_RULES.map((key) => (
+                                <li key={key}>
+                                    <Text small>{localizeWithFallback(key, '')}</Text>
+                                </li>
+                            ))}
+                        </ul>
+                    </Column>
+                    </PopoverContent>
+                </Popover>
 
                 {confirmWithdrawAll && (
-                    <OctaneCardView className="octane-widget-chest-confirm" theme="primary-slim" style={{ width: 320 }}>
+                    <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-widget-chest-confirm" theme="primary-slim" style={{ width: 320 }}>
                         <OctaneCardHeaderView headerText={LocalizeText('wiredchests.withdraw_all.confirm.title')} onCloseClick={() => setConfirmWithdrawAll(false)} />
                         <OctaneCardContentView>
                             <Column gap={2}>

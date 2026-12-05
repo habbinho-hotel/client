@@ -11,6 +11,9 @@ import { BuildPurchasableClothingFigure, GetFurnitureDataForRoomObject, Localize
 import { Button, Column, LayoutAvatarImageView, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Text } from '../../../../../common';
 import { NativeTextTree } from '../../../../../common/native-text/NativeTextTree';
 import { useRoom } from '../../../../../hooks';
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../../hooks/handheld/useHandheldLayout';
+import { HandheldPurchasableClothingConfirmView } from '../handheld/HandheldFurniConfirmViews';
 
 interface PurchasableClothingConfirmViewProps {
     objectId: number;
@@ -25,7 +28,8 @@ export const PurchasableClothingConfirmView: FC<PurchasableClothingConfirmViewPr
     const [mode, setMode] = useState(MODE_DEFAULT);
     const [gender, setGender] = useState<string>(AvatarFigurePartType.MALE);
     const [newFigure, setNewFigure] = useState<string>(null);
-    const { roomSession = null } = useRoom();
+    const { roomSession = null } = useRoom('roomSession');
+    const isHandheld = useIsHandheld();
 
     const useProduct = () => {
         SendMessageComposer(new RedeemItemClothingComposer(objectId));
@@ -74,23 +78,35 @@ export const PurchasableClothingConfirmView: FC<PurchasableClothingConfirmViewPr
 
     if (mode === MODE_DEFAULT) return null;
 
+    if (isHandheld) {
+        return (
+            <HandheldPurchasableClothingConfirmView
+                figure={newFigure}
+                title={LocalizeText('useproduct.widget.title.bind_clothing')}
+                onCancel={onClose}
+                onConfirm={useProduct}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-use-product-confirmation">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-use-product-confirmation">
                 <OctaneCardHeaderView headerText={LocalizeText('useproduct.widget.title.bind_clothing')} onCloseClick={onClose} />
                 <OctaneCardContentView center>
-                    <div className="flex overflow-hidden gap-2">
-                        <div className="flex flex-col">
+                    <div className="octane-bind-clothing flex gap-2">
+                        <div className="flex flex-col shrink-0">
                             <div className="mannequin-preview">
                                 <LayoutAvatarImageView direction={2} figure={newFigure} />
                             </div>
                         </div>
-                        <div className="flex flex-col justify-between overflow-auto">
+                        {/* The texts wrap and the buttons go onto their own line when a language makes them wide: never a scrollbar. */}
+                        <div className="octane-bind-clothing__body flex flex-col justify-between gap-2">
                             <Column gap={2}>
                                 <Text>{LocalizeText('useproduct.widget.text.bind_clothing')}</Text>
                                 <Text>{LocalizeText('useproduct.widget.info.bind_clothing')}</Text>
                             </Column>
-                            <div className="flex items-center justify-between">
+                            <div className="octane-bind-clothing__actions flex items-center justify-between">
                                 <Button variant="danger" onClick={onClose}>
                                     {LocalizeText('useproduct.widget.cancel')}
                                 </Button>

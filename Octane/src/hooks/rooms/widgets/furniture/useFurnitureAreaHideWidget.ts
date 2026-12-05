@@ -36,7 +36,7 @@ const useFurnitureAreaHideWidgetState = () => {
     const [settings, setSettings] = useState<AreaHideSettings>(EMPTY_SETTINGS);
     const [selecting, setSelecting] = useState<boolean>(false);
     const [selectionActive, setSelectionActive] = useState<boolean>(false);
-    const { roomSession = null } = useRoom();
+    const { roomSession = null } = useRoom('roomSession');
     const latest = useRef({ objectId: -1, isOn: false, settings: EMPTY_SETTINGS });
 
     useLayoutEffect(() => {
@@ -83,6 +83,9 @@ const useFurnitureAreaHideWidgetState = () => {
         setSelecting(true);
         GetRoomEngine().areaSelectionManager.startSelecting();
     };
+
+    /** Stops waiting for an area (the phone bar's button); the window comes back, the area stays as it was. */
+    const stopSelecting = () => setSelecting(false);
 
     const clearSelection = () => {
         if (isOn) return;
@@ -167,6 +170,7 @@ const useFurnitureAreaHideWidgetState = () => {
         selecting,
         selectionActive,
         startSelecting,
+        stopSelecting,
         clearSelection,
         toggleOnOff,
         onClose

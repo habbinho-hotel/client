@@ -8,7 +8,7 @@ import {
     FurnitureListRemoveMultipleEvent
 } from '@octane/renderer';
 import { SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
-import { registerSharedHook, useSharedHook } from '@/state/useSharedHook';
+import { createSharedFieldsHook, registerSharedHook } from '@/state/useSharedHook';
 import { DispatchUiEvent, GroupItem, getGroupItemKey, mergeFurniFragments, SendMessageComposer, UnseenItemCategory } from '../../api';
 import { InventoryFurniAddedEvent } from '../../events';
 import { useMessageEvent } from '../events';
@@ -26,11 +26,13 @@ import { useInventoryUnseenTracker } from './useInventoryUnseenTracker';
 
 const useInventoryFurniState = () => {
     const [needsUpdate, setNeedsUpdate] = useState(true);
+    // AIR shows its loading view until the first list arrives, and the empty view only after it.
+    const [isLoaded, setIsLoaded] = useState(false);
     const [groupItems, setGroupItems] = useState<GroupItem[]>([]);
     const [selectedItem, setSelectedItem] = useState<GroupItem>(null);
     const fragmentsRef = useRef<Map<number, FurnitureListItemParser>[] | null>(null);
     const { isVisible = false, activate = null, deactivate = null } = useSharedVisibility();
-    const { isUnseen = null, resetCategory = null } = useInventoryUnseenTracker();
+    const { isUnseen = null, resetCategory = null } = useInventoryUnseenTracker('isUnseen', 'resetCategory');
 
     const getItemsByType = (type: number) => {
         if (!groupItems || !groupItems.length) return;
@@ -105,6 +107,7 @@ const useInventoryFurniState = () => {
         const context = buildContext();
 
         updateGroupItems(applyMergedFurnitureList(groupItemsRef.current, merged, context));
+        setIsLoaded(true);
     });
 
     useMessageEvent<FurnitureListInvalidateEvent>(FurnitureListInvalidateEvent, () => {
@@ -143,10 +146,12 @@ const useInventoryFurniState = () => {
     useEffect(() => {
         if (!isVisible) return;
 
+        // Volt: leaving the furniture view clears the owned and the rented furni (the rentables tab is one of its sections).
         return () => {
-            if (resetCategory(UnseenItemCategory.FURNI)) {
-                updateGroupItems((prev) => clearUnseenFlags(prev));
-            }
+            const clearedOwned = resetCategory(UnseenItemCategory.FURNI);
+            const clearedRented = resetCategory(UnseenItemCategory.RENTABLE);
+
+            if (clearedOwned || clearedRented) updateGroupItems((prev) => clearUnseenFlags(prev));
         };
     }, [isVisible, resetCategory, updateGroupItems]);
 
@@ -180,6 +185,7 @@ const useInventoryFurniState = () => {
 
     return {
         isVisible,
+        isLoaded,
         groupItems,
         setGroupItems: updateGroupItems,
         selectedItem,
@@ -192,6 +198,6 @@ const useInventoryFurniState = () => {
     };
 };
 
-export const useInventoryFurni = () => useSharedHook(useInventoryFurniState);
+export const useInventoryFurni = createSharedFieldsHook(useInventoryFurniState);
 
 registerSharedHook(useInventoryFurniState);

@@ -2,15 +2,15 @@ import { RoomObjectCategory, RoomObjectOperationType } from '@octane/renderer';
 import { useCallback } from 'react';
 import {
     expandLocalizedText,
-    GetConfigurationValue,
     GetFurnitureDataForRoomObject,
     GetRoomSession,
     IsBuildersClubFurniId,
+    isBuildersClubEnabled,
     isWebApiBoxClassName,
     localizeWithFallback,
     ProcessRoomObjectOperation
 } from '../../../api';
-import { useNotification } from '../../notification';
+import { useNotificationActions } from '../../notification';
 
 const localizeText = (key: string, fallback: string): string =>
     expandLocalizedText(localizeWithFallback(key, fallback), (nested) => localizeWithFallback(nested, '') || null);
@@ -35,12 +35,9 @@ export const needsWarehouseConfirm = (
     buildersClubEnabled: boolean
 ): boolean => buildersClubEnabled && IsBuildersClubFurniId(objectId) && !availableForBuildersClub;
 
-const isBuildersClubEnabled = (): boolean =>
-    GetConfigurationValue<boolean>('buildersclub.enabled', GetConfigurationValue<boolean>('toolbar.buildersclub.enabled', true));
-
 /** Picking up a web api box first asks (`wiredfurni.web_api.pickup.*`); everything else goes straight through. */
 export const useFurniPickupGuard = () => {
-    const { showConfirm = null } = useNotification();
+    const { showConfirm = null } = useNotificationActions();
 
     const confirmIfWebApiBox = useCallback(
         (objectIds: number[], category: number, proceed: () => void) => {

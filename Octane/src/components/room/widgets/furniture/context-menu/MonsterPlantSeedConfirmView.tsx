@@ -5,6 +5,9 @@ import { Button, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView } f
 import { BaseButton } from '../../../../../common/BaseButton';
 import { NativeTextTree } from '../../../../../common/native-text/NativeTextTree';
 import { useRoom } from '../../../../../hooks';
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../../hooks/handheld/useHandheldLayout';
+import { HandheldMonsterPlantSeedConfirmView } from '../handheld/HandheldFurniConfirmViews';
 
 interface MonsterPlantSeedConfirmViewProps {
     objectId: number;
@@ -18,7 +21,8 @@ export const MonsterPlantSeedConfirmView: FC<MonsterPlantSeedConfirmViewProps> =
     const { objectId = -1, onClose = null } = props;
     const [furniData, setFurniData] = useState<IFurnitureData>(null);
     const [mode, setMode] = useState(MODE_DEFAULT);
-    const { roomSession = null } = useRoom();
+    const { roomSession = null } = useRoom('roomSession');
+    const isHandheld = useIsHandheld();
 
     const useProduct = () => {
         roomSession.useMultistateItem(objectId);
@@ -54,11 +58,22 @@ export const MonsterPlantSeedConfirmView: FC<MonsterPlantSeedConfirmViewProps> =
 
     if (mode === MODE_DEFAULT) return null;
 
+    if (isHandheld) {
+        return (
+            <HandheldMonsterPlantSeedConfirmView
+                name={furniData.name}
+                title={LocalizeText('useproduct.widget.title.plant_seed', ['name'], [furniData.name])}
+                onCancel={onClose}
+                onConfirm={useProduct}
+            />
+        );
+    }
+
     // AIR use_product_widget_frame_plant_seed (388 wide) around use_product_plant_seed (386 x 180): the preview at 10,10, the
     // two wrapped texts 200 wide at x 140, the underlined cancel link and the thick save button on one line.
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-plant-seed-confirm" isResizable={false}>
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} className="octane-plant-seed-confirm" isResizable={false}>
                 <OctaneCardHeaderView headerText={LocalizeText('useproduct.widget.title.plant_seed', ['name'], [furniData.name])} onCloseClick={onClose} />
                 <OctaneCardContentView className="octane-plant-seed-confirm__content" overflow="hidden">
                     <div className="octane-plant-seed-confirm__preview">

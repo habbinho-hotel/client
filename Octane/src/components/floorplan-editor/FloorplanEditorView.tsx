@@ -1,6 +1,7 @@
 import {
     AddLinkEventTracker,
     convertNumbersForSaving,
+    CreateLinkEvent,
     convertSettingToNumber,
     FloorHeightMapEvent,
     GetOccupiedTilesMessageComposer,
@@ -271,13 +272,25 @@ export const FloorplanEditorView: FC<Props> = ({ externalSession }) => {
                     // AIR floor_plan_editor_bc: a 662x600 frame, which can be made bigger (the plan then gets the room), with the subtitle strip, the plan panel (draw mode, tile height,
                     // heightmap) on the left, the preview panel (enter direction, room options, wall height, preview) on the
                     // right and the reload / import-export / cancel / save buttons at the bottom.
-                    <OctaneCardView
+                    <OctaneCardView handheldSheet
+                        handheldPeek={{ label: externalSession?.title ?? LocalizeText('floor.plan.editor.title') }}
                         uniqueKey="floorpan-editor"
                         className="w-[662px] h-[600px] min-w-[662px] min-h-[600px] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)]"
                         classNames={['octane-floorplan-window']}
                         theme="primary-slim"
                     >
-                        <OctaneCardHeaderView headerText={externalSession?.title ?? LocalizeText('floor.plan.editor.title')} onCloseClick={closeEditor} />
+                        <OctaneCardHeaderView headerText={externalSession?.title ?? LocalizeText('floor.plan.editor.title')} onCloseClick={closeEditor}>
+                            {/* AIR's floor plan editor frame has a help button beside the close button: the Builders Club info page. */}
+                            <Hint content={localizeWithFallback('help.button.tooltip', 'Help')}>
+                                <BaseButton
+                                    aria-label={localizeWithFallback('help.button.tooltip', 'Help')}
+                                    className="fp-header-help"
+                                    type="button"
+                                    onClick={() => CreateLinkEvent('habbopages/builders-club/info')}
+                                    onMouseDown={(event) => event.stopPropagation()}
+                                />
+                            </Hint>
+                        </OctaneCardHeaderView>
                         <OctaneCardContentView overflow="hidden" className="flex flex-col">
                             <div className="fp-body">
                                 <div className="fp-banner">

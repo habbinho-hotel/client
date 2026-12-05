@@ -5,6 +5,9 @@ import notificationIcon from '../../../assets/images/guide-tool/chat-review/noti
 import { Button, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView } from '../../../common';
 import { NativeTextTree } from '../../../common/native-text/NativeTextTree';
 import { useHelp } from '../../../hooks';
+import { useIsHandheld } from '../../../hooks/handheld/useHandheldLayout';
+import { HandheldGuardianNote, HandheldGuardianNoticeView } from './HandheldHelpStatusViews';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../api/handheld/handheldWindowFit';
 
 /**
  * AIR chat_review_reporter_feedback (ChatReviewReporterFeedbackCtrl): what became of a bully
@@ -12,15 +15,32 @@ import { useHelp } from '../../../hooks';
  * status (blocked, too quick) and the verdict of the guardians (valid, invalid).
  */
 export const ChatReviewReporterFeedbackView: FC<{}> = () => {
-    const { bullyReportFeedback = null, setBullyReportFeedback = null } = useHelp();
+    const { bullyReportFeedback = null, setBullyReportFeedback = null } = useHelp('bullyReportFeedback', 'setBullyReportFeedback');
+    const isHandheld = useIsHandheld();
 
     if (!bullyReportFeedback) return null;
 
     const close = () => setBullyReportFeedback(null);
 
+    if (isHandheld) {
+        return (
+            <HandheldGuardianNoticeView
+                bodyHtml={SanitizeHtml(reporterFeedbackText(bullyReportFeedback, 'body'))}
+                caption={reporterFeedbackText(bullyReportFeedback, 'caption')}
+                closeLabel={guardianText('alert.close.button')}
+                illustration={bullyIllustration}
+                testId="help-reporter-feedback"
+                title={guardianText('guide.bully.request.reporter.title')}
+                onClose={close}
+            >
+                <HandheldGuardianNote icon={notificationIcon} text={reporterFeedbackText(bullyReportFeedback, 'note')} />
+            </HandheldGuardianNoticeView>
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-guardian-feedback" theme="primary-slim" uniqueKey="chat-review-reporter-feedback">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-guardian-feedback" theme="primary-slim" uniqueKey="chat-review-reporter-feedback">
                 <OctaneCardHeaderView headerText={guardianText('guide.bully.request.reporter.title')} onCloseClick={close} />
                 <OctaneCardContentView className="text-black">
                     <div className="octane-guardian-feedback__content">

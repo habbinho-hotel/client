@@ -1,7 +1,7 @@
 import { AddLinkEventTracker, CreateLinkEvent, Dispose, DropBounce, EaseOut, FindNewFriendsMessageComposer, ILinkEventTracker, JumpBy, Motions, OctaneToolbarAnimateIconEvent, PerkAllowancesMessageEvent, PerkEnum, Queue, RemoveLinkEventTracker, Wait, YouTubeRoomSettingsEvent } from '@octane/renderer';
 import { AnimatePresence, motion, Variants } from 'framer-motion';
 import { CSSProperties, FC, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GetConfigurationValue, GetOptionalConfigurationValue, isHousekeepingEnabled, localizeWithFallback, MessengerIconState, OpenMessengerChat, SendMessageComposer, setYoutubeRoomEnabled, VisitDesktop } from '../../api';
+import { GetConfigurationValue, GetOptionalConfigurationValue, isBuildersClubEnabled, isHousekeepingEnabled, localizeWithFallback, MessengerIconState, OpenMessengerChat, SendMessageComposer, setYoutubeRoomEnabled, VisitDesktop } from '../../api';
 import collapseLeftImg from '../../assets/images/toolbar/air/collapse-left.png';
 import collapseRightImg from '../../assets/images/toolbar/air/collapse-right.png';
 import dividerImg from '../../assets/images/toolbar/air/divider.png';
@@ -9,8 +9,9 @@ import memenuBgImg from '../../assets/images/toolbar/air/memenu-bg.png';
 import memenuCircleImg from '../../assets/images/toolbar/air/memenu-circle.png';
 import { Flex, LayoutAvatarImageView, LayoutItemCountView } from '../../common';
 import { SoundboardRoomMessageEvent } from '../../events';
-import { useAchievements, useBuildHeight, useDailyTasks, useFriends, useHasPermission, useInventoryUnseenTracker, useMentionsSnapshot, useMessageEvent, useMessenger, useOctaneEvent, useOpenIssueCount, useRewardTracks, useSessionInfo, useSoundboard, useUiEvent, useWiredTools } from '../../hooks';
+import { useAchievements, useBuildHeight, useDailyTasks, useFriends, useHandheldChatLine, useHasPermission, useInventoryUnseenTracker, useIsHandheld, useMentionsSnapshot, useMessageEvent, useMessenger, useOctaneEvent, useOpenIssueCount, useRewardTracks, useSessionInfo, useSoundboard, useUiEvent, useWiredTools, useActiveRoomSessionSnapshot } from '../../hooks';
 import { BottomDockLayout, resolveBottomDockLayout } from './bottomDockLayout';
+import { HandheldToolbarExtra, HandheldToolbarView } from './HandheldToolbarView';
 import { ToolbarNavigatorItemView } from './ToolbarNavigatorItemView';
 import { ToolbarItemView } from './ToolbarItemView';
 import { ToolbarMeView } from './ToolbarMeView';
@@ -74,6 +75,7 @@ const highlightToolbarIcon = (name: string) =>
 export const ToolbarView: FC<{ isInRoom: boolean }> = props =>
 {
     const { isInRoom } = props;
+    const isSpectator = !!useActiveRoomSessionSnapshot()?.isSpectator;
     const [ isMeExpanded, setMeExpanded ] = useState(false);
     const [ isProgressionExpanded, setProgressionExpanded ] = useState(false);
 
@@ -115,17 +117,17 @@ export const ToolbarView: FC<{ isInRoom: boolean }> = props =>
     const leftDockRef = useRef<HTMLDivElement>(null);
     const rightDockRef = useRef<HTMLDivElement>(null);
     const { userFigure = null } = useSessionInfo();
-    const { getFullCount = 0 } = useInventoryUnseenTracker();
-    const { getTotalUnseen = 0 } = useAchievements();
+    const { getFullCount = 0 } = useInventoryUnseenTracker('getFullCount');
+    const { getTotalUnseen = 0 } = useAchievements('getTotalUnseen');
     const { unseenCount: unseenDailyTaskCount = 0 } = useDailyTasks();
-    const { unseenCount: unseenRewardTrackCount = 0 } = useRewardTracks();
+    const { tracks: rewardTracks = [], unseenCount: unseenRewardTrackCount = 0 } = useRewardTracks('tracks', 'unseenCount');
     // HabboToolbar.setUnseenItemCount("HTIE_ICON_PROGRESSION", unseenProgMenuCount): achievements + daily tasks + reward track rewards.
     const unreadForumsCount = useGroupForumUnreadStore((state) => state.unreadForumsCount);
     const unseenProgMenuCount = getTotalUnseen + unseenDailyTaskCount + unseenRewardTrackCount;
     // The Me icon also counts the forums with unread messages (shown on the Forums entry of the Me menu).
     const meMenuCount = unseenProgMenuCount + unreadForumsCount;
-    const { requests = [] } = useFriends();
-    const { iconState = MessengerIconState.HIDDEN, acknowledgeIcon = null } = useMessenger();
+    const { requests = [] } = useFriends('requests');
+    const { iconState = MessengerIconState.HIDDEN, acknowledgeIcon = null, messageThreads = [] } = useMessenger();
 
     // AIR HabboFriendBarView.onOpenMessenger: toggle the messenger and stop the icon blinking.
     const openMessenger = () =>
@@ -137,10 +139,10 @@ export const ToolbarView: FC<{ isInRoom: boolean }> = props =>
     const mentionsEnabled = useMemo(() => GetConfigurationValue<boolean>('mentions_ui.enabled', true), []);
     // The see-through bar is the default; a hotel can ask for the solid original bar with `toolbar.transparent: false`.
     const toolbarOpaqueClass = useMemo(() => (GetOptionalConfigurationValue<boolean>('toolbar.transparent', true) === false ? ' is-opaque' : ''), []);
-    const buildersClubEnabled = useMemo(() => GetConfigurationValue<boolean>('buildersclub.enabled', GetConfigurationValue<boolean>('toolbar.buildersclub.enabled', true)), []);
+    const buildersClubEnabled = useMemo(() => isBuildersClubEnabled(), []);
     const fortuneWheelEnabled = useMemo(() => GetConfigurationValue<boolean>('toolbar.fortunewheel.enabled', true), []);
-    const { openMonitor, showToolbarButton } = useWiredTools();
-    const { enabled: soundboardEnabled, reset: resetSoundboard } = useSoundboard();
+    const { openMonitor, showToolbarButton } = useWiredTools('openMonitor', 'showToolbarButton');
+    const { enabled: soundboardEnabled, reset: resetSoundboard } = useSoundboard('enabled', 'reset');
     const { available: buildHeightAvailable, toggle: toggleBuildHeight } = useBuildHeight();
     const isMod = useHasPermission('acc_supporttool');
     const isHk = useHasPermission('acc_housekeeping');
@@ -149,12 +151,16 @@ export const ToolbarView: FC<{ isInRoom: boolean }> = props =>
     const openIssueCount = useOpenIssueCount();
     const openTicketsCount = isMod ? openIssueCount : 0;
     const visibilityVariant = 'visible';
-    const touchLayout = isTouchLayout;
-    const mobileOnlyClasses = touchLayout ? '' : 'hidden';
+    // The phone layout always uses the touch bar, also when the browser reports a mouse-like pointer.
+    const isHandheld = useIsHandheld();
+    const touchLayout = isTouchLayout || isHandheld;
+    // The phone has its own dock (HandheldToolbarView); the touch bar and its side stack are for tablets.
+    const mobileOnlyClasses = (touchLayout && !isHandheld) ? '' : 'hidden';
     const desktopBlockClasses = touchLayout ? 'hidden' : 'block';
     const desktopFlexClasses = touchLayout ? 'hidden' : 'flex';
     const socialInSideStack = touchLayout;
-    const sideStackClasses = touchLayout ? '' : 'hidden';
+    const sideStackClasses = (touchLayout && !isHandheld) ? '' : 'hidden';
+    const handheldChatOpen = useHandheldChatLine(isInRoom);
     const storiesEnabled = useMemo(() => GetConfigurationValue<boolean>('toolbar.stories.enabled', false), []);
     const [ messengerNotifyFrame, setMessengerNotifyFrame ] = useState(0);
     const chatFrameStyle = useMemo<CSSProperties | undefined>(() =>
@@ -395,14 +401,68 @@ export const ToolbarView: FC<{ isInRoom: boolean }> = props =>
         animationIconToToolbar('icon-inventory', event.image, event.x, event.y);
     });
 
+    // The phone's room chat button: only where the player can write (ChatInputView draws nothing for a spectator).
+    const hasRoomChat = isInRoom && !isSpectator;
+    const messengerUnreadCount = isHandheld ? messageThreads.reduce((total, thread) => total + (thread.unreadCount ?? 0), 0) : 0;
+
+    // Phone dock: the desktop entries it has no icon for go into the Me popup, in the desktop toolbar's order.
+    const handheldExtras: HandheldToolbarExtra[] = [];
+
+    if(isHandheld)
+    {
+        const addExtra = (shown: unknown, key: string, icon: string, fallback: string, onClick: () => void, count = 0) =>
+        {
+            if(shown) handheldExtras.push({ key, icon, label: localizeWithFallback(`octane.handheld.toolbar.${ key }`, fallback), count, onClick });
+        };
+
+        // In a room the dock's last cell is the room chat, so the messenger is listed here (first, with what is unread).
+        addExtra(hasRoomChat, 'messenger', (iconState === MessengerIconState.UNREAD) ? 'message is-unseen' : 'message', 'Messenger', openMessenger, messengerUnreadCount);
+        addExtra(isInRoom, 'hotel_view', 'habbo', 'Hotel view', () => VisitDesktop());
+        addExtra(!isInRoom, 'home', 'house', 'Home room', () => CreateLinkEvent('navigator/goto/home'));
+        addExtra(GetConfigurationValue('game.center.enabled'), 'games', 'game', 'Games', () => CreateLinkEvent('games/toggle'));
+        addExtra(!isInRoom && storiesEnabled, 'stories', 'stories', 'Stories', () => CreateLinkEvent('stories/toggle'));
+        addExtra(buildersClubEnabled, 'builders_club', 'buildersclub', 'Builders Club', () => CreateLinkEvent('catalog/toggle/builder'));
+        addExtra(isInRoom && showToolbarButton, 'wired', 'wired-tools', 'Wired tools', openMonitor);
+        addExtra(isInRoom, 'camera', 'camera', 'Camera', () => CreateLinkEvent('camera/toggle'));
+        addExtra(fortuneWheelEnabled, 'fortune_wheel', 'fortune-wheel', 'Fortune wheel', () => CreateLinkEvent('fortune-wheel/toggle'));
+        addExtra(isInRoom && youtubeEnabled, 'youtube', 'youtube', 'YouTube', openYouTubePlayer);
+        addExtra(isInRoom && soundboardEnabled, 'soundboard', 'soundboard', 'Soundboard', () => CreateLinkEvent('soundboard/toggle'));
+        addExtra(isInRoom && buildHeightAvailable, 'build_height', 'buildheight', 'Build height', toggleBuildHeight);
+        addExtra(isMod, 'mod_tools', 'modtools', 'Mod tools', () => CreateLinkEvent('mod-tools/show'), openTicketsCount);
+        addExtra(isHk && hkEnabled, 'housekeeping', 'housekeeping', 'Housekeeping', () => CreateLinkEvent('housekeeping/toggle'));
+        addExtra(true, 'find_friends', 'friendsearch', 'Find friends', () => SendMessageComposer(new FindNewFriendsMessageComposer()));
+        addExtra(mentionsEnabled, 'mentions', (mentionsUnread > 0) ? 'mentions-unread' : 'mentions', 'Mentions', () => CreateLinkEvent('mentions/toggle'), mentionsUnread);
+    }
+
+    const handheldExtraCount = handheldExtras.reduce((total, extra) => total + (extra.count ?? 0), 0);
+
     return (
         <NativeTextTree>
             <>
                 { youtubeEnabled && <YouTubePlayerView /> }
 
+                { isHandheld &&
+                    <HandheldToolbarView
+                        isInRoom={ isInRoom }
+                        hasRoomChat={ hasRoomChat }
+                        composerOpen={ handheldChatOpen }
+                        figure={ userFigure }
+                        inventoryCount={ getFullCount }
+                        meCount={ meMenuCount + handheldExtraCount }
+                        friendRequestCount={ requests.length }
+                        messengerUnreadCount={ messengerUnreadCount }
+                        messengerIconClass={ (iconState === MessengerIconState.UNREAD) ? ((messengerNotifyFrame === 1) ? 'is-notify-1' : 'is-notify-0') : '' }
+                        isMeOpen={ isMeExpanded }
+                        setMeOpen={ setMeExpanded }
+                        unseenAchievementCount={ getTotalUnseen }
+                        useGuideTool={ useGuideTool }
+                        extras={ handheldExtras }
+                        onMessenger={ openMessenger } /> }
+
                 { isInRoom &&
                     <div
                         data-chat-raised={ dockLayout.chatRaised ? 'true' : 'false' }
+                        data-handheld-chat={ handheldChatOpen ? 'open' : undefined }
                         style={ chatFrameStyle }
                         className={ `tb-frame absolute ${ chatFramePositionClass } left-1/2 -translate-x-1/2 z-[71] flex h-[38px] w-[466px] max-w-[95vw] items-center p-0 pointer-events-none` }>
                         <Flex
@@ -459,7 +519,7 @@ export const ToolbarView: FC<{ isInRoom: boolean }> = props =>
                                                 setExpanded={ setProgressionExpanded }
                                                 unseenAchievementCount={ getTotalUnseen }
                                                 unseenDailyTaskCount={ unseenDailyTaskCount }
-                                                unseenRewardTrackCount={ unseenRewardTrackCount } />
+                                                rewardTracks={ rewardTracks } />
                                         </motion.div> }
                                 </AnimatePresence>
                                 <ToolbarItemView
@@ -500,7 +560,7 @@ export const ToolbarView: FC<{ isInRoom: boolean }> = props =>
                         <motion.div variants={ itemVariants } className="relative tb-slot tb-slot-tall tb-slot-memenu">
                             <img src={ memenuBgImg } alt="" className="tb-memenu-bg" />
                             <AnimatePresence>
-                                { isMeExpanded &&
+                                { (isMeExpanded && !isHandheld) &&
                                     <motion.div
                                         initial={ { opacity: 0, y: 6, scale: 0.97 } }
                                         animate={ { opacity: 1, y: 0, scale: 1 } }
@@ -606,7 +666,7 @@ export const ToolbarView: FC<{ isInRoom: boolean }> = props =>
                     animate={ visibilityVariant }
                     variants={ mobileNavVariants }
                     transition={ NAV_TRANSITION }
-                    className={ `absolute left-1/2 bottom-0 z-[71] flex w-[95vw] -translate-x-1/2 items-center overflow-visible ${ mobileOnlyClasses } ${ isInRoom ? `octane-toolbar-mobile-hobba${ toolbarOpaqueClass } px-[6px] py-[4px] mb-[3px]` : '' }` }>
+                    className={ `tb-touch-bar absolute left-1/2 bottom-0 z-[71] flex w-[95vw] -translate-x-1/2 items-center overflow-visible ${ mobileOnlyClasses } ${ isInRoom ? `octane-toolbar-mobile-hobba${ toolbarOpaqueClass } px-[6px] py-[4px] mb-[3px]` : '' }` }>
                     <motion.div
                         variants={ containerVariants }
                         className="tb-bar-scroll flex h-full min-w-0 flex-1 items-center gap-2 overflow-x-auto overflow-y-visible px-1">
@@ -629,7 +689,7 @@ export const ToolbarView: FC<{ isInRoom: boolean }> = props =>
                         <motion.div variants={ itemVariants } className="relative tb-slot tb-slot-tall tb-slot-memenu shrink-0">
                             <img src={ memenuBgImg } alt="" className="tb-memenu-bg" />
                             <AnimatePresence>
-                                { isMeExpanded &&
+                                { (isMeExpanded && !isHandheld) &&
                                     <motion.div
                                         initial={ { opacity: 0, y: 6, scale: 0.97 } }
                                         animate={ { opacity: 1, y: 0, scale: 1 } }
@@ -706,7 +766,7 @@ export const ToolbarView: FC<{ isInRoom: boolean }> = props =>
                     variants={ mobileNavVariants }
                     transition={ NAV_TRANSITION }
                     style={ staffStackBottom != null ? { top: 'auto', bottom: `${ staffStackBottom }px` } : undefined }
-                    className={ `absolute left-1 z-[71] flex flex-col items-center gap-[2px] bg-[#55534e] px-[2px] py-[4px] ${ staffStackBottom == null ? 'top-1/2 -translate-y-1/2' : '' } ${ sideStackClasses }` }>
+                    className={ `tb-touch-side absolute left-1 z-[71] flex flex-col items-center gap-[2px] bg-[#55534e] px-[2px] py-[4px] ${ staffStackBottom == null ? 'top-1/2 -translate-y-1/2' : '' } ${ sideStackClasses }` }>
                     { touchLayout && buildersClubEnabled &&
                         <motion.div variants={ itemVariants }>
                             <ToolbarItemView icon="buildersclub" onClick={ () => CreateLinkEvent('catalog/toggle/builder') } className="tb-icon" />

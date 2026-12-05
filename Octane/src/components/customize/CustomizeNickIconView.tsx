@@ -42,6 +42,9 @@ import { Select } from '../../common/Select';
 import { BaseButton } from '../../common/BaseButton';
 import '../../css/customize/CustomizeNickIconAirText.css';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldCustomizeNickIconView } from './HandheldCustomizeNickIconView';
 
 type CustomizeTab = 'icons' | 'prefix' | 'settings';
 type PrefixSubTab = 'library' | 'custom';
@@ -314,6 +317,8 @@ export const CustomizeNickIconView: FC<{}> = () => {
         return customPrefixColor.split(',').every((color) => /^#[0-9A-Fa-f]{6}$/.test(color));
     }, [customPrefixColor, customPrefixMaxLength, customPrefixText]);
 
+    const isHandheld = useIsHandheld();
+
     const refreshCustomizeData = () => {
         setIsLoading(true);
         SendMessageComposer(new RequestNickIconsComposer());
@@ -360,9 +365,73 @@ export const CustomizeNickIconView: FC<{}> = () => {
 
     if (!isVisible) return null;
 
+    if (isHandheld) {
+        return (
+            <HandheldCustomizeNickIconView
+                actionLabel={actionLabel}
+                activeIconKey={activeIcon?.iconKey || ''}
+                activeTab={activeTab}
+                custom={{
+                    text: customPrefixText,
+                    maxLength: customPrefixMaxLength,
+                    color: customPrefixColor,
+                    icon: customPrefixIcon,
+                    effect: customPrefixEffect,
+                    font: customPrefixFont,
+                    presetColors: PRESET_COLORS,
+                    basicEffects,
+                    premiumEffects,
+                    basicFonts,
+                    premiumFonts,
+                    selectedEffect: selectedEffectOption,
+                    selectedFont: selectedFontOption,
+                    fontStyle: customPrefixFontStyle,
+                    previewStyle: customPrefixPreviewStyle,
+                    totalCredits: customPrefixTotalCredits,
+                    totalPoints: customPrefixTotalPoints,
+                    pointsType: customPrefixPointsType,
+                    fontPointsType: customPrefixFontPointsType,
+                    fontPricePoints: customPrefixFontPricePoints,
+                    isValid: customPrefixIsValid
+                }}
+                displayOrder={displayOrder}
+                emojiOpen={showEmojiPicker}
+                icons={iconItems}
+                isLoading={isLoading}
+                orderLabels={ORDER_LABELS}
+                ownershipLabel={ownershipLabel}
+                prefixes={combinedPrefixes}
+                prefixSubTab={activePrefixSubTab}
+                preview={{
+                    nickIcon: activeIcon?.iconKey || '',
+                    prefixText: activePrefix?.text || customPrefixText,
+                    prefixColor: activePrefix?.color || customPrefixColor,
+                    prefixIcon: activePrefix?.icon || customPrefixIcon,
+                    prefixEffect: activePrefix?.effect || customPrefixEffect,
+                    prefixFont: activePrefix?.font || customPrefixFont
+                }}
+                purchaseError={purchaseError}
+                onBuyCustom={handleCustomPrefixPurchase}
+                onClose={() => setIsVisible(false)}
+                onCustomColor={setCustomPrefixColor}
+                onCustomEffect={setCustomPrefixEffect}
+                onCustomFont={setCustomPrefixFont}
+                onCustomIcon={setCustomPrefixIcon}
+                onCustomText={setCustomPrefixText}
+                onDisplayOrder={handleDisplayOrderChange}
+                onEmojiOpen={setShowEmojiPicker}
+                onIconAction={handleIconAction}
+                onPrefixAction={handleCombinedPrefixAction}
+                onPrefixSubTab={setActivePrefixSubTab}
+                onRefresh={refreshCustomizeData}
+                onTab={setActiveTab}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="customize-nick-icon-window w-[680px] max-w-[95vw]" theme="primary-slim" uniqueKey="customize-nick-icons">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="customize-nick-icon-window w-[680px] max-w-[95vw]" theme="primary-slim" uniqueKey="customize-nick-icons">
                 <OctaneCardHeaderView headerText={localizeWithFallback('octane.customize.customize_bubble_identity', 'Customize Bubble Identity')} onCloseClick={() => setIsVisible(false)} />
                 <OctaneCardTabsView>
                     <OctaneCardTabsItemView isActive={activeTab === 'icons'} onClick={() => setActiveTab('icons')}>

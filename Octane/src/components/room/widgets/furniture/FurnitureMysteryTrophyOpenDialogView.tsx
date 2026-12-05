@@ -5,6 +5,9 @@ import { Button, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Te
 import { BaseButton } from '../../../../common/BaseButton';
 import '../../../../css/room/FurniWindowsBAir.css';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldMysteryTrophyView } from './handheld/HandheldFurniConfirmViews';
 
 interface FurnitureMysteryTrophyOpenDialogViewProps {
     objectId: number;
@@ -14,6 +17,7 @@ interface FurnitureMysteryTrophyOpenDialogViewProps {
 export const FurnitureMysteryTrophyOpenDialogView: FC<FurnitureMysteryTrophyOpenDialogViewProps> = (props) => {
     const { objectId = -1, onClose = null } = props;
     const [description, setDescription] = useState<string>('');
+    const isHandheld = useIsHandheld();
 
     const onConfirm = () => {
         SendMessageComposer(new OpenMysteryTrophyMessageComposer(objectId, description));
@@ -22,9 +26,23 @@ export const FurnitureMysteryTrophyOpenDialogView: FC<FurnitureMysteryTrophyOpen
 
     if (objectId === -1) return null;
 
+    if (isHandheld) {
+        return (
+            <HandheldMysteryTrophyView
+                description={description}
+                headline={LocalizeText('mysterytrophy.header.title')}
+                text={LocalizeText('mysterytrophy.header.description')}
+                title={localizeWithFallback('mysterytrophy.name.title', LocalizeText('mysterytrophy.header.title'))}
+                onCancel={() => onClose()}
+                onConfirm={onConfirm}
+                onDescription={setDescription}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE}
                 isResizable={false}
                 className="octane-mysterytrophy-dialog octane-furni-mysterytrophy min-w-0 w-[min(400px,calc(100vw-16px))] max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)]"
                 theme="primary-slim"

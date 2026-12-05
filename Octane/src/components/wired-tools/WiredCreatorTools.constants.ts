@@ -17,6 +17,7 @@ export const TABS: Array<{ key: WiredToolsTab; label: string }> = [
 export const MONITOR_LOG_ORDER: string[] = ['EXECUTION_CAP', 'DELAYED_EVENTS_CAP', 'EXECUTOR_OVERLOAD', 'MARKED_AS_HEAVY', 'KILLED', 'RECURSION_TIMEOUT', 'NO_TARGETS', 'UNREACHABLE', 'WIRED_LOG'];
 
 export const WIRED_MONITOR_ACTION_FETCH = 0;
+/** @public */
 export const WIRED_MONITOR_ACTION_CLEAR_LOGS = 1;
 export const WIRED_MONITOR_POLL_MS = 250;
 /** AIR WiredMenuMonitorTab.POLL_MONITOR_MS: the room stats request (1957) goes out this often while the tab is open. */
@@ -160,6 +161,8 @@ export const EDITABLE_FURNI_VARIABLES: string[] = [
 ];
 export const WIRED_FURNI_RUNTIME_ACTION_READ = 0;
 export const WIRED_FURNI_RUNTIME_ACTION_WRITE = 1;
+/** The room object model key the client keeps a furni's wired gravity (0 / 1) under. */
+export const WIRED_FURNI_GRAVITY_MODEL_KEY = 'wired_furni_gravity';
 export const EDITABLE_USER_VARIABLES: string[] = ['@position_x', '@position_y', '@direction'];
 
 /** Official text connectors of built-in variables: the label shown after a value, per holder. */

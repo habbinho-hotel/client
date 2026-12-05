@@ -1,13 +1,16 @@
 import { IWiredVariableHolder } from '@octane/renderer';
 import { ReactNode } from 'react';
 import { localizeWithFallback } from '../../api';
-import { Button, DraggableWindowPosition, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Text } from '../../common';
+import { Button, DraggableWindowPosition, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView } from '../../common';
 import { WiredPageRequests } from '../../hooks/wired-tools/useWiredPageRequests';
 import { VariablesElementType } from './WiredCreatorTools.types';
 import { WiredPagedTable, WiredTableCell, WiredTableColumn } from './WiredPagedTable';
 import { Select } from '../../common/Select';
 import { BaseButton } from '../../common/BaseButton';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { HANDHELD_MIN_FRAME_SCALE } from '../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldWiredButton, HandheldWiredCard, HandheldWiredField, HandheldWiredPage, HandheldWiredPair } from './handheld/HandheldWiredParts';
 
 /** The server's holder kinds (`entityType`). */
 export const HOLDER_TYPE_ROOM = 0;
@@ -81,6 +84,7 @@ export const WiredVariableOwnersPanel = (props: WiredVariableOwnersPanelProps) =
         offsetLeft = 540,
         offsetTop = 60
     } = props;
+    const isHandheld = useIsHandheld();
 
     const typeHeader = (() => {
         switch (variablesType) {
@@ -94,8 +98,8 @@ export const WiredVariableOwnersPanel = (props: WiredVariableOwnersPanelProps) =
     })();
 
     const columns: WiredTableColumn[] = [
-        { id: 'type', title: typeHeader, className: 'w-[90px]' },
-        { id: 'name', title: localizeWithFallback('wiredmenu.variable_management.col.name', 'Name'), className: 'w-[160px]' },
+        { id: 'type', title: typeHeader, className: 'w-[90px]', handheld: 'meta' },
+        { id: 'name', title: localizeWithFallback('wiredmenu.variable_management.col.name', 'Name'), className: 'w-[160px]', handheld: 'title' },
         { id: 'creation_time', title: localizeWithFallback('wiredmenu.variable_management.col.creation_time', 'Creation time'), className: 'w-[150px]' },
         {
             id: 'last_update_time',
@@ -103,7 +107,7 @@ export const WiredVariableOwnersPanel = (props: WiredVariableOwnersPanelProps) =
             className: 'w-[150px]'
         },
         { id: 'value', title: localizeWithFallback('wiredmenu.variable_management.col.value', 'Value'), className: 'w-[110px]' },
-        { id: 'manage', title: localizeWithFallback('wiredmenu.variable_management.col.manage', 'Manage') }
+        { id: 'manage', title: localizeWithFallback('wiredmenu.variable_management.col.manage', 'Manage'), handheld: 'action' }
     ];
 
     const noValueLabel = hasValue ? '/' : localizeWithFallback('wiredmenu.variable_management.no_value', 'Not supported');
@@ -132,6 +136,23 @@ export const WiredVariableOwnersPanel = (props: WiredVariableOwnersPanelProps) =
             case 'value':
                 return { content: hasValue ? String(holder.storage.value) : noValueLabel, className: 'tabular-nums' };
             default:
+                // Phone: Manage (and Delete) as finger-sized pills at the foot of the holder's card.
+                if (isHandheld)
+                    return {
+                        content: (
+                            <>
+                                <HandheldWiredButton testId="wired-holder-manage" tone="primary" onClick={() => onManage(holder)}>
+                                    {localizeWithFallback('wiredmenu.variable_management.manage', 'Manage')}
+                                </HandheldWiredButton>
+                                {!!onDelete && (
+                                    <HandheldWiredButton tone="danger" onClick={() => onDelete(holder)}>
+                                        {localizeWithFallback('wiredmenu.variable_management.delete', 'Delete')}
+                                    </HandheldWiredButton>
+                                )}
+                            </>
+                        )
+                    };
+
                 return {
                     content: (
                         <span className="flex gap-2">
@@ -149,10 +170,71 @@ export const WiredVariableOwnersPanel = (props: WiredVariableOwnersPanelProps) =
         }
     };
 
+    const table = (
+        <WiredPagedTable
+            columns={columns}
+            rows={holders}
+            getRowId={(holder) => `${holder.entityType}-${holder.entityId}`}
+            getCell={getCell}
+            currentPage={currentPage}
+            totalEntries={totalEntries}
+            lastPage={lastPage}
+            requests={requests}
+            pagingTextKey="wiredmenu.variable_management.bottom_text"
+            emptyText={localizeWithFallback('wiredmenu.variable_management.empty', 'Nobody holds this variable with the current filters')}
+            scrollResetKey={scrollResetKey}
+            bodyClassName="octane-wired-vars__table"
+        />
+    );
+
+    // Phone: a page of the sheet with the variable, its filters and Refresh in a card, the holders as cards.
+    if (isHandheld)
+        return (
+            <HandheldWiredPage
+                actions={
+                    <HandheldWiredButton testId="wired-owners-refresh" onClick={() => requests.refresh()}>
+                        {localizeWithFallback('wiredmenu.variable_management.refresh', 'Refresh')}
+                    </HandheldWiredButton>
+                }
+                title={localizeWithFallback('wiredmenu.variable_management.title', 'Variable Management')}
+                uniqueKey={uniqueKey}
+                onClose={onClose}
+                aside={
+                    <HandheldWiredCard>
+                        <p className="octane-handheld-wired__text">
+                            {(
+                                infoText ??
+                                localizeWithFallback('wiredmenu.variable_management.info', 'This is a tool to manage everyone and everything that holds this variable, in the room or not.')
+                            ).replace(/\\n/g, '\n')}
+                        </p>
+                        <HandheldWiredPair label={localizeWithFallback('wiredmenu.variable_management.variable_name', 'Variable name:')} value={variableName} valueClassName="is-strong" />
+                        <div className="octane-handheld-wired__field-row">
+                            {filters.map((filter) => (
+                                <HandheldWiredField key={filter.id} label={filter.label}>
+                                    <Select value={filter.value} onChange={(event) => filter.onChange(event.target.value)}>
+                                        {filter.options.map((option) => (
+                                            <option key={option.value} value={option.value}>
+                                                {option.label}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </HandheldWiredField>
+                            ))}
+                        </div>
+                    </HandheldWiredCard>
+                }
+            >
+                {status}
+                {table}
+            </HandheldWiredPage>
+        );
+
+    // AIR variables_management_overview (700 wide): the info box with Refresh beside it, the variable's name as a
+    // key / value line, the user type and sort menus on one line, the table (672 x 296) and the paging row.
     return (
         <NativeTextTree>
-            <OctaneCardView
-                className="octane-wired-menu min-w-[860px] max-w-[860px] max-h-[620px]"
+            <OctaneCardView handheldScale={HANDHELD_MIN_FRAME_SCALE}
+                className="octane-wired-menu octane-wired-logs octane-wired-vars"
                 theme="primary-slim"
                 uniqueKey={uniqueKey}
                 windowPosition={DraggableWindowPosition.TOP_LEFT}
@@ -160,35 +242,29 @@ export const WiredVariableOwnersPanel = (props: WiredVariableOwnersPanelProps) =
                 offsetTop={offsetTop}
             >
                 <OctaneCardHeaderView headerText={localizeWithFallback('wiredmenu.variable_management.title', 'Variable Management')} onCloseClick={onClose} />
-                <OctaneCardContentView className="text-black bg-[#f4efe3] p-3 flex flex-col gap-3" overflow="hidden">
-                    <div className="rounded border border-[#c8c2b2] bg-white p-3 flex items-center justify-between gap-3">
-                        <div className="grow flex flex-col items-center text-center">
-                            <Text className="whitespace-pre-line">
-                                {(
-                                    infoText ??
-                                    localizeWithFallback(
-                                        'wiredmenu.variable_management.info',
-                                        'This is a tool to manage everyone and everything that holds this variable, in the room or not.'
-                                    )
-                                ).replace(/\\n/g, '\n')}
-                            </Text>
-                            <Text>
-                                <b>{localizeWithFallback('wiredmenu.variable_management.variable_name', 'Variable name:')}</b> {variableName}
-                            </Text>
+                <OctaneCardContentView className="octane-wired-logs__content" overflow="hidden">
+                    <div className="octane-wired-logs__top">
+                        <div className="octane-wired-logs__info">
+                            {(
+                                infoText ??
+                                localizeWithFallback(
+                                    'wiredmenu.variable_management.info',
+                                    'This is a tool to manage everyone and everything that holds this variable, in the room or not.'
+                                )
+                            ).replace(/\\n/g, '\n')}
                         </div>
                         <Button variant="secondary" onClick={() => requests.refresh()}>
                             {localizeWithFallback('wiredmenu.variable_management.refresh', 'Refresh')}
                         </Button>
                     </div>
-                    <div className="flex flex-wrap items-center gap-4 text-[12px]">
+                    <div className="octane-wired-vars__name">
+                        <b>{localizeWithFallback('wiredmenu.variable_management.variable_name', 'Variable name:')}</b> <span>{variableName}</span>
+                    </div>
+                    <div className="octane-wired-logs__filters">
                         {filters.map((filter) => (
-                            <label key={filter.id} className="flex items-center gap-2">
-                                <Text>{filter.label}</Text>
-                                <Select
-                                    className="rounded border border-[#b8b2a4] bg-white px-2 py-[2px] text-[12px]"
-                                    value={filter.value}
-                                    onChange={(event) => filter.onChange(event.target.value)}
-                                >
+                            <label key={filter.id} className="octane-wired-logs__field">
+                                <b>{filter.label}</b>
+                                <Select className="octane-wired-logs__menu" value={filter.value} onChange={(event) => filter.onChange(event.target.value)}>
                                     {filter.options.map((option) => (
                                         <option key={option.value} value={option.value}>
                                             {option.label}
@@ -211,7 +287,7 @@ export const WiredVariableOwnersPanel = (props: WiredVariableOwnersPanelProps) =
                         pagingTextKey="wiredmenu.variable_management.bottom_text"
                         emptyText={localizeWithFallback('wiredmenu.variable_management.empty', 'Nobody holds this variable with the current filters')}
                         scrollResetKey={scrollResetKey}
-                        bodyClassName="h-[360px]"
+                        bodyClassName="octane-wired-vars__table"
                     />
                 </OctaneCardContentView>
             </OctaneCardView>

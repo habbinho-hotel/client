@@ -1,10 +1,11 @@
 import { NavigatorSearchComposer, NavigatorSearchResultSet } from '@octane/renderer';
-import { FC, FormEvent, useEffect, useState } from 'react';
+import { FC, FormEvent, KeyboardEvent, useEffect, useState } from 'react';
 import { INavigatorSearchFilter, LocalizeText, SearchFilterOptions, SendMessageComposer } from '../../../../api';
 import refreshIcon from '../../../../assets/images/navigator/air/refresh-search.png';
 import searchCloseIcon from '../../../../assets/images/navigator/air/search-close.png';
 import searchPenIcon from '../../../../assets/images/navigator/air/search-pen.png';
 import { useNavigatorData, useNavigatorUiStore } from '../../../../hooks';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
 import { NavigatorFilterChipsView } from './NavigatorFilterChipsView';
 import { BaseButton } from '../../../../common/BaseButton';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
@@ -28,6 +29,7 @@ export const NavigatorSearchView: FC<NavigatorSearchViewProps> = (props) => {
     const currentFilter = useNavigatorUiStore((state) => state.currentFilter);
     const placeholder = LocalizeText('navigator.filter.input.placeholder');
     const hasQuery = inputText.length > 0;
+    const isHandheld = useIsHandheld();
 
     useEffect(() => {
         if (!searchResult) return;
@@ -54,10 +56,27 @@ export const NavigatorSearchView: FC<NavigatorSearchViewProps> = (props) => {
 
     const submitSearch = (value = inputText) => {
         if (!topLevelContext) return;
-        useNavigatorUiStore.getState().setFilter(buildQuery(searchFilterIndex, value));
+
+        const query = buildQuery(searchFilterIndex, value);
+
+        // The same filter does not change the store, so the search is sent again directly.
+        if (query === currentFilter && tabCode) {
+            SendMessageComposer(new NavigatorSearchComposer(tabCode, query));
+            return;
+        }
+
+        useNavigatorUiStore.getState().setFilter(query);
     };
 
     const onSubmit = (event: FormEvent) => {
+        event.preventDefault();
+        submitSearch();
+    };
+
+    // The filter's hidden input counts as a second text field, so with no submit button on screen the browser never submits on Enter.
+    const onInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+
         event.preventDefault();
         submitSearch();
     };
@@ -80,6 +99,41 @@ export const NavigatorSearchView: FC<NavigatorSearchViewProps> = (props) => {
         setInputText('');
     };
 
+    // Phone layout: one tall box, the filter chooser behind its magnifier, the pen (or clear) button at its end.
+    if (isHandheld) {
+        const filterName = SearchFilterOptions[searchFilterIndex]?.name;
+
+        return (
+            <NativeTextTree>
+                <form onSubmit={onSubmit} className="octane-handheld-nav__search">
+                    <NavigatorFilterChipsView handheld value={searchFilterIndex} onChange={setSearchFilterIndex} />
+                    <input
+                        aria-label={placeholder}
+                        autoCapitalize="none"
+                        autoComplete="off"
+                        autoCorrect="off"
+                        className="octane-handheld-nav__search-input"
+                        enterKeyHint="search"
+                        name="q"
+                        placeholder={searchFilterIndex > 0 && filterName ? LocalizeText('navigator.filter.' + filterName) : placeholder}
+                        type="text"
+                        value={inputText}
+                        onChange={(event) => setInputText(event.target.value)}
+                        onKeyDown={onInputKeyDown}
+                    />
+                    <BaseButton
+                        type={hasQuery ? 'button' : 'submit'}
+                        className="octane-handheld-nav__search-action"
+                        aria-label={hasQuery ? LocalizeText('generic.clear') : placeholder}
+                        onClick={hasQuery ? clearSearch : undefined}
+                    >
+                        <img src={hasQuery ? searchCloseIcon : searchPenIcon} alt="" />
+                    </BaseButton>
+                </form>
+            </NativeTextTree>
+        );
+    }
+
     return (
         <NativeTextTree>
             <form onSubmit={onSubmit} className="octane-navigator-air__search">
@@ -92,6 +146,7 @@ export const NavigatorSearchView: FC<NavigatorSearchViewProps> = (props) => {
                         type="text"
                         value={inputText}
                         onChange={(event) => setInputText(event.target.value)}
+                        onKeyDown={onInputKeyDown}
                     />
                     <BaseButton
                         type={hasQuery ? 'button' : 'submit'}

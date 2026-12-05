@@ -1,0 +1,67 @@
+/*
+ * Phone: what is left of the desktop quest views. The quests list and the daily tasks are phone sheets of their own now
+ * (HandheldQuestsView / HandheldDailyTasksView, HandheldLeftovers.css); the quest entry (QuestEntryView) still shows a
+ * quest inside the phone seasonal calendar, and the quest tracker and next-quest timer float over the room. Scoped to
+ * :root[data-handheld] (set only on a phone-sized touch device by the handheld watcher), so QuestsView.css stays as it is
+ * on desktop.
+ */
+
+/* ---------------------------------------------------------------- a quest entry (the seasonal calendar's quest) */
+
+:root[data-handheld] .octane-quest-entry {
+    width: 100%;
+}
+
+:root[data-handheld] .octane-quest-block {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+}
+
+/* Portrait: the campaign card is a strip above its quest, the quest picture beside the text. */
+:root[data-handheld='portrait'] .octane-quest-entry {
+    flex-direction: column;
+}
+
+:root[data-handheld='portrait'] .octane-quest-campaign {
+    width: 100%;
+    height: auto;
+    min-height: 64px;
+}
+
+:root[data-handheld] .octane-quest-block-actions {
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+:root[data-handheld] .octane-quest-block-actions button,
+:root[data-handheld] .octane-quest-accept {
+    /* The shared Button sets its own min-height with an important utility; its height is ours. */
+    height: 40px;
+    min-height: 40px;
+}
+
+:root[data-handheld] .octane-quest-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 4px;
+}
+
+/* ---------------------------------------------------------------- tracker and timer */
+
+/* They sat right above the desktop toolbar; on a phone they sit above the dock and the chat composer, inside the safe area. */
+:root[data-handheld] .octane-quest-tracker,
+:root[data-handheld] .octane-next-quest-timer {
+    right: calc(6px + var(--octane-safe-right));
+    bottom: calc(var(--octane-handheld-toolbar) + 60px + var(--octane-safe-bottom));
+}
+
+:root[data-handheld] .octane-quest-tracker-moreinfo,
+:root[data-handheld] .octane-next-quest-timer-toggle {
+    min-height: 32px;
+}
+
+:root[data-handheld][data-handheld-keyboard] :is(.octane-quest-tracker, .octane-next-quest-timer) {
+    visibility: hidden;
+}

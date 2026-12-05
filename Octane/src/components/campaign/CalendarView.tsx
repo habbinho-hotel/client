@@ -16,6 +16,9 @@ import { useHasPermission } from '../../hooks';
 import { CalendarItemView } from './CalendarItemView';
 import '../../css/campaign/CampaignCalendarView.css';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldCalendarView } from './HandheldCalendarView';
 
 interface CalendarViewProps {
     onClose(): void;
@@ -52,6 +55,7 @@ export const CalendarView: FC<CalendarViewProps> = (props) => {
     const [selectedDay, setSelectedDay] = useState(Math.max(0, Math.min(currentDay, numDays - 1)));
     const [stageWidth, setStageWidth] = useState(getStageWidth);
     const isModerator = useHasPermission('acc_calendar_force');
+    const isHandheld = useIsHandheld();
 
     useEffect(() => {
         const onResize = () => setStageWidth(getStageWidth());
@@ -95,9 +99,36 @@ export const CalendarView: FC<CalendarViewProps> = (props) => {
         if (selectedState !== CalendarItemState.STATE_UNLOCKED) openPackage(selectedDay, true);
     };
 
+    const title = localizeWithFallback(`campaign.calendar.${campaignName}.title`, localizeWithFallback('campaign.calendar.title', 'Calendar'));
+    const heading = receivedProduct
+        ? LocalizeText('campaign.calendar.heading.product.received')
+        : LocalizeText('campaign.calendar.heading.day', ['number'], [(selectedDay + 1).toString()]);
+    const body = receivedProduct ? getCalendarRewardName(receivedProduct) : dayMessage();
+
+    if (isHandheld) {
+        return (
+            <HandheldCalendarView
+                body={body}
+                days={Array.from({ length: numDays }, (_, day) => ({
+                    day,
+                    state: getDayState(day),
+                    product: receivedProducts?.get(day) ?? openedRewards?.get(day) ?? null
+                }))}
+                heading={heading}
+                isModerator={isModerator}
+                selectedDay={selectedDay}
+                title={title}
+                onClose={onClose}
+                onDayClick={onClickItem}
+                onForceOpen={forceOpen}
+                onSelect={select}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-campaign-calendar" theme="primary-slim" style={{ width: spinnerWidth }}>
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} uniqueKey="campaign-calendar" className="octane-campaign-calendar" theme="primary-slim" style={{ width: spinnerWidth }}>
                 <OctaneCardHeaderView
                     headerText={localizeWithFallback(`campaign.calendar.${campaignName}.title`, localizeWithFallback('campaign.calendar.title', 'Calendar'))}
                     onCloseClick={onClose}

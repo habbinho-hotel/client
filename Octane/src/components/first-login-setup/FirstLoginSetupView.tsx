@@ -7,6 +7,9 @@ import { NativeTextTree } from '../../common/native-text/NativeTextTree';
 import { Radio } from '../../common/Radio';
 import { useFirstLoginSetup } from '../../hooks/session/useFirstLoginSetup';
 import { useUserDataSnapshot } from '../../hooks/session/useSessionSnapshots';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldFirstLoginSetupView } from './HandheldFirstLoginSetupView';
 
 /**
  * The welcome window of an account that was made outside Octane's register screen: the look and starter room that
@@ -17,12 +20,26 @@ export const FirstLoginSetupView: FC<{}> = () => {
     const { isVisible = false, templates = [], dismiss = null, finish = null } = useFirstLoginSetup();
     const userData = useUserDataSnapshot();
     const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
+    const isHandheld = useIsHandheld();
 
     if (!isVisible) return null;
 
+    if (isHandheld)
+        return (
+            <HandheldFirstLoginSetupView
+                figure={userData.figure}
+                selectedTemplateId={selectedTemplateId}
+                templates={templates}
+                onChangeLook={() => CreateLinkEvent('avatar-editor/show')}
+                onClose={dismiss}
+                onDone={() => finish(selectedTemplateId)}
+                onSelect={setSelectedTemplateId}
+            />
+        );
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-first-login" isResizable={false} uniqueKey="first-login-setup">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-first-login" isResizable={false} uniqueKey="first-login-setup">
                 <OctaneCardHeaderView headerText={localizeWithFallback('first_login.title', 'Welcome!')} onCloseClick={dismiss} />
                 <OctaneCardContentView className="octane-first-login__content" overflow="hidden">
                     <div className="octane-first-login__intro">

@@ -1,18 +1,17 @@
-import {
-    AddLinkEventTracker,
-    GetSessionDataManager,
-    ILinkEventTracker,
-    RemoveLinkEventTracker,
-} from '@octane/renderer';
+import { AddLinkEventTracker, GetSessionDataManager, ILinkEventTracker, RemoveLinkEventTracker } from '@octane/renderer';
 import { FC, useEffect, useState } from 'react';
 import { FaDiscord } from 'react-icons/fa';
 import { GetConfigurationValue, LocalizeText, OpenUrl } from '../../api';
 import { LayoutAvatarImageView, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Text } from '../../common';
-import { DiscordPreferences, useDiscordSettings } from '../../hooks';
-import { Checkbox } from '../../common/Checkbox';
 import { BaseButton } from '../../common/BaseButton';
+import { Checkbox } from '../../common/Checkbox';
+import { DiscordPreferences, useDiscordSettings } from '../../hooks';
 import '../../css/discord/DiscordSettingsAirText.css';
+import { HANDHELD_PAN_ONLY_SCALE } from '../../api/handheld/handheldWindowFit';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { DraggableWindow } from '../../common/draggable-window';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldDiscordSettingsView } from './HandheldDiscordSettingsView';
 
 const localizeWithFallback = (key: string, fallback: string) => {
     const text = LocalizeText(key);
@@ -35,14 +34,15 @@ const CheckboxRow: FC<CheckboxRowProps> = ({ label, description, checked, disabl
                 (disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-[#5865F2]')
             }
         >
-            <Checkbox className="mt-1 h-4 w-4 shrink-0 accent-[#5865F2]" checked={checked} disabled={disabled} onCheckedChange={(nextChecked) => onChange(nextChecked)} />
+            <Checkbox
+                className="mt-1 h-4 w-4 shrink-0 accent-[#5865F2]"
+                checked={checked}
+                disabled={disabled}
+                onCheckedChange={(nextChecked) => onChange(nextChecked)}
+            />
             <div className="flex flex-col leading-tight">
                 <Text bold>{label}</Text>
-                {description && (
-                    <Text className="text-[11px] text-[#666666]">
-                        {description}
-                    </Text>
-                )}
+                {description && <Text className="text-[11px] text-[#666666]">{description}</Text>}
             </div>
         </label>
     </NativeTextTree>
@@ -146,6 +146,7 @@ const DiscordPresencePreview: FC<DiscordPresencePreviewProps> = ({ preferences }
 export const DiscordSettingsView: FC = () => {
     const [isVisible, setIsVisible] = useState(false);
     const { preferences, updatePreferences } = useDiscordSettings();
+    const isHandheld = useIsHandheld();
 
     useEffect(() => {
         const linkTracker: ILinkEventTracker = {
@@ -165,7 +166,7 @@ export const DiscordSettingsView: FC = () => {
                         return;
                 }
             },
-            eventUrlPrefix: 'discord-settings/',
+            eventUrlPrefix: 'discord-settings/'
         };
 
         AddLinkEventTracker(linkTracker);
@@ -175,8 +176,7 @@ export const DiscordSettingsView: FC = () => {
 
     if (!isVisible) return null;
 
-    const setPref = (key: keyof DiscordPreferences) => (checked: boolean) =>
-        updatePreferences({ [key]: checked });
+    const setPref = (key: keyof DiscordPreferences) => (checked: boolean) => updatePreferences({ [key]: checked });
 
     // Cascade enable rules mirror the Flash DiscordSettingsView.updateUI():
     // the sub-options only make sense while the master toggle (and, for the
@@ -184,9 +184,78 @@ export const DiscordSettingsView: FC = () => {
     const activityDisabled = !preferences.showHabbo;
     const subOptionDisabled = !preferences.showHabbo || !preferences.shareActivity;
 
+    // Phone layout: a sheet in the phone's own look with the same switches, cascade and links.
+    if (isHandheld) {
+        const servers = [
+            {
+                key: 'collectibles',
+                label: localizeWithFallback('discord.settings.server.collectibles', 'Collectibles'),
+                configKey: 'collectibles.discord.link'
+            },
+            { key: 'wired', label: localizeWithFallback('discord.settings.server.wired', 'Wired'), configKey: 'wired.discord.link' },
+            { key: 'origins', label: localizeWithFallback('discord.settings.server.origins', 'Origins'), configKey: 'origins.discord.link' }
+        ]
+            .map((server) => ({ ...server, link: GetConfigurationValue<string>(server.configKey, '') }))
+            .filter((server) => !!server.link)
+            .map((server) => ({ key: server.key, label: server.label, onOpen: () => OpenUrl(server.link) }));
+
+        return (
+            <DraggableWindow handheldSheet uniqueKey="discord-settings">
+                <HandheldDiscordSettingsView
+                    header={localizeWithFallback('discord.settings.header', 'Discord Rich Presence')}
+                    options={[
+                        {
+                            key: 'showHabbo',
+                            label: localizeWithFallback('discord.settings.show_habbo', 'Mostra Habbo su Discord'),
+                            hint: localizeWithFallback('discord.settings.show_habbo.desc', 'Visualizza che stai giocando ad Habbo sul tuo profilo Discord'),
+                            checked: preferences.showHabbo,
+                            disabled: false,
+                            onChange: setPref('showHabbo')
+                        },
+                        {
+                            key: 'shareActivity',
+                            label: localizeWithFallback('discord.settings.share_activity', 'Condividi attività'),
+                            hint: localizeWithFallback('discord.settings.share_activity.desc', 'Mostra in quale stanza ti trovi e cosa stai facendo'),
+                            checked: preferences.shareActivity,
+                            disabled: activityDisabled,
+                            onChange: setPref('shareActivity')
+                        },
+                        {
+                            key: 'hideInHiddenRooms',
+                            label: localizeWithFallback('discord.settings.hide_hidden', 'Nascondi stanze nascoste'),
+                            hint: localizeWithFallback('discord.settings.hide_hidden.desc', 'Non rivelare i dettagli quando sei in una stanza nascosta'),
+                            checked: preferences.hideInHiddenRooms,
+                            disabled: subOptionDisabled,
+                            onChange: setPref('hideInHiddenRooms')
+                        },
+                        {
+                            key: 'allowJoining',
+                            label: localizeWithFallback('discord.settings.allow_joining', 'Consenti di unirsi'),
+                            hint: localizeWithFallback('discord.settings.allow_joining.desc', 'Aggiungi un pulsante "Visita stanza" alla tua presence'),
+                            checked: preferences.allowJoining,
+                            disabled: subOptionDisabled,
+                            onChange: setPref('allowJoining')
+                        }
+                    ]}
+                    preview={<DiscordPresencePreview preferences={preferences} />}
+                    servers={servers}
+                    serversTitle={localizeWithFallback('discord.settings.servers', 'Server Discord')}
+                    subtitle={localizeWithFallback('discord.settings.subtitle', 'Mostra la tua attività su Discord')}
+                    title={localizeWithFallback('discord.settings.title', 'Impostazioni Discord')}
+                    onClose={() => setIsVisible(false)}
+                />
+            </DraggableWindow>
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="discord-settings-window w-[390px]" theme="primary-slim" uniqueKey="discord-settings">
+            <OctaneCardView
+                handheldScale={HANDHELD_PAN_ONLY_SCALE}
+                className="discord-settings-window w-[390px]"
+                theme="primary-slim"
+                uniqueKey="discord-settings"
+            >
                 <OctaneCardHeaderView
                     headerText={localizeWithFallback('discord.settings.title', 'Impostazioni Discord')}
                     onCloseClick={() => setIsVisible(false)}
@@ -211,39 +280,27 @@ export const DiscordSettingsView: FC = () => {
 
                     <CheckboxRow
                         label={localizeWithFallback('discord.settings.show_habbo', 'Mostra Habbo su Discord')}
-                        description={localizeWithFallback(
-                            'discord.settings.show_habbo.desc',
-                            'Visualizza che stai giocando ad Habbo sul tuo profilo Discord',
-                        )}
+                        description={localizeWithFallback('discord.settings.show_habbo.desc', 'Visualizza che stai giocando ad Habbo sul tuo profilo Discord')}
                         checked={preferences.showHabbo}
                         onChange={setPref('showHabbo')}
                     />
                     <CheckboxRow
                         label={localizeWithFallback('discord.settings.share_activity', 'Condividi attività')}
-                        description={localizeWithFallback(
-                            'discord.settings.share_activity.desc',
-                            'Mostra in quale stanza ti trovi e cosa stai facendo',
-                        )}
+                        description={localizeWithFallback('discord.settings.share_activity.desc', 'Mostra in quale stanza ti trovi e cosa stai facendo')}
                         checked={preferences.shareActivity}
                         disabled={activityDisabled}
                         onChange={setPref('shareActivity')}
                     />
                     <CheckboxRow
                         label={localizeWithFallback('discord.settings.hide_hidden', 'Nascondi stanze nascoste')}
-                        description={localizeWithFallback(
-                            'discord.settings.hide_hidden.desc',
-                            'Non rivelare i dettagli quando sei in una stanza nascosta',
-                        )}
+                        description={localizeWithFallback('discord.settings.hide_hidden.desc', 'Non rivelare i dettagli quando sei in una stanza nascosta')}
                         checked={preferences.hideInHiddenRooms}
                         disabled={subOptionDisabled}
                         onChange={setPref('hideInHiddenRooms')}
                     />
                     <CheckboxRow
                         label={localizeWithFallback('discord.settings.allow_joining', 'Consenti di unirsi')}
-                        description={localizeWithFallback(
-                            'discord.settings.allow_joining.desc',
-                            'Aggiungi un pulsante "Visita stanza" alla tua presence',
-                        )}
+                        description={localizeWithFallback('discord.settings.allow_joining.desc', 'Aggiungi un pulsante "Visita stanza" alla tua presence')}
                         checked={preferences.allowJoining}
                         disabled={subOptionDisabled}
                         onChange={setPref('allowJoining')}
@@ -257,14 +314,8 @@ export const DiscordSettingsView: FC = () => {
                             label={localizeWithFallback('discord.settings.server.collectibles', 'Collectibles')}
                             configKey="collectibles.discord.link"
                         />
-                        <ServerLink
-                            label={localizeWithFallback('discord.settings.server.wired', 'Wired')}
-                            configKey="wired.discord.link"
-                        />
-                        <ServerLink
-                            label={localizeWithFallback('discord.settings.server.origins', 'Origins')}
-                            configKey="origins.discord.link"
-                        />
+                        <ServerLink label={localizeWithFallback('discord.settings.server.wired', 'Wired')} configKey="wired.discord.link" />
+                        <ServerLink label={localizeWithFallback('discord.settings.server.origins', 'Origins')} configKey="origins.discord.link" />
                     </div>
                 </OctaneCardContentView>
             </OctaneCardView>

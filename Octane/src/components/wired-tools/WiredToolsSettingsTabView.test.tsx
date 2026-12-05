@@ -30,6 +30,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../api', () => ({
     GetConfigurationValue: (key: string, fallback: unknown) => (key in mocks.config ? mocks.config[key] : fallback),
+    GetConfigurationList: (key: string) => {
+        const value = mocks.config[key];
+
+        return Array.isArray(value) ? value : typeof value === 'string' ? value.split(',').map((entry) => entry.trim()).filter(Boolean) : [];
+    },
     LocalizeText: (key: string) => key,
     localizeWithFallback: (key: string, fallback: string) => fallback,
     NotificationBubbleType: { INFO: 'info' },
@@ -50,7 +55,7 @@ vi.mock('../../common', () => ({
 
 vi.mock('../../hooks', () => ({
     useRoom: () => ({ roomSession: { hotelTimeZone: 'UTC' } }),
-    useNotification: () => ({ showConfirm: mocks.showConfirm, showSingleBubble: mocks.showSingleBubble }),
+    useNotificationActions: () => ({ showConfirm: mocks.showConfirm, showSingleBubble: mocks.showSingleBubble }),
     useWiredTools: () => ({
         accountPreferences: mocks.preferences,
         roomSettings: mocks.roomSettings,
@@ -63,7 +68,7 @@ vi.mock('../../hooks', () => ({
     })
 }));
 
-import { buildTimezoneOptions, WiredToolsSettingsTabView } from './WiredToolsSettingsTabView';
+import { buildTimezoneOptions, impliedWiredAccess, WiredToolsSettingsTabView } from './WiredToolsSettingsTabView';
 
 describe('WiredToolsSettingsTabView', () => {
     beforeEach(() => {
@@ -118,6 +123,16 @@ describe('WiredToolsSettingsTabView', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
         expect(mocks.showConfirm).toHaveBeenCalledTimes(1);
         expect(mocks.reloadRoomWired).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks the boxes another one implies (official updatePermissionsUI)', () => {
+        // Group members modify: group admins modify, and both read boxes.
+        expect(impliedWiredAccess(4, 0)).toEqual({ modify: 8, inspect: 12 });
+        // Everyone reads: every other read box.
+        expect(impliedWiredAccess(0, 1)).toEqual({ modify: 0, inspect: 14 });
+        // Users with rights modify: their read box only.
+        expect(impliedWiredAccess(2, 0)).toEqual({ modify: 0, inspect: 2 });
+        expect(impliedWiredAccess(0, 0)).toEqual({ modify: 0, inspect: 0 });
     });
 
     it('labels the permission levels with the official keys', () => {

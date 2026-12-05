@@ -5,21 +5,32 @@ import { BaseButton } from '../../common/BaseButton';
 import { ToggleButton } from '../../common/ToggleButton';
 import { groupShopOffers, PRODUCT_TYPE_FALLBACKS, productTypeKey, SHOP_CATEGORY_FALLBACKS } from '../../hooks/collectibles/collectibles.helpers';
 import { getCollectibleProductName, useCollectibles } from '../../hooks/collectibles/useCollectibles';
-import { useNotification } from '../../hooks/notification';
+import { useNotificationActions } from '../../hooks/notification';
 import emeraldIcon from '../../assets/images/collectibles/pursearea_tiny_emerald_icon.png';
 import { CollectibleProductImageView } from './CollectibleProductImageView';
 import { CollectiblesLoadingView } from './CollectiblesLoadingView';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldCollectiblesShopView } from './HandheldCollectiblesShopView';
+
+/** An offer still has mints left (or no limit). */
+const isAvailable = (offer: CollectibleShopOfferData): boolean => offer.mintLimit === -1 || offer.mintedCount < offer.mintLimit;
 
 /** `ShopTab`: the shop's categories, the offers of the picked one, and the picked offer's preview and price. */
 export const CollectiblesShopTabView: FC = () => {
-    const { shopOffers = null, emeralds = 0, purchase = null, purchasePending = false } = useCollectibles();
-    const { simpleAlert = null, showConfirm = null } = useNotification();
+    const { shopOffers = null, emeralds = 0, purchase = null, purchasePending = false } = useCollectibles(
+        'shopOffers',
+        'emeralds',
+        'purchase',
+        'purchasePending'
+    );
+    const { simpleAlert = null, showConfirm = null } = useNotificationActions();
     const [categoryKey, setCategoryKey] = useState<string>(null);
     const [selectedCode, setSelectedCode] = useState<string>(null);
     const groups = useMemo(() => groupShopOffers(shopOffers ?? []), [shopOffers]);
     const group = groups.find((entry) => entry.categoryKey === categoryKey) ?? groups[0] ?? null;
     const offer: CollectibleShopOfferData = group?.offers.find((entry) => entry.productCode === selectedCode) ?? group?.offers[0] ?? null;
+    const isHandheld = useIsHandheld();
 
     if (shopOffers === null) return <CollectiblesLoadingView />;
 
@@ -53,6 +64,24 @@ export const CollectiblesShopTabView: FC = () => {
             localizeWithFallback('catalog.purchase_confirmation.title', 'Confirm purchase')
         );
     };
+
+    if (isHandheld) {
+        return (
+            <HandheldCollectiblesShopView
+                categoryKey={group?.categoryKey ?? null}
+                groups={groups}
+                isAvailable={isAvailable}
+                offer={offer}
+                purchasePending={purchasePending}
+                onBuy={buy}
+                onCategory={(key) => {
+                    setCategoryKey(key);
+                    setSelectedCode(null);
+                }}
+                onSelect={setSelectedCode}
+            />
+        );
+    }
 
     return (
         <NativeTextTree>
@@ -114,7 +143,7 @@ export const CollectiblesShopTabView: FC = () => {
                                         {offer.emeraldPrice}
                                         <img alt="" draggable={false} src={emeraldIcon} />
                                     </span>
-                                    <BaseButton className="octane-collectibles-button is-green" disabled={!(offer.mintLimit === -1 || offer.mintedCount < offer.mintLimit) || purchasePending} onClick={buy}>
+                                    <BaseButton className="octane-collectibles-button is-green" disabled={!isAvailable(offer) || purchasePending} onClick={buy}>
                                         {localizeWithFallback('generic.buy', 'Buy')}
                                     </BaseButton>
                                 </div>

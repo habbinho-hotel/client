@@ -2,10 +2,13 @@ import { GetRoomEngine, RoomControllerLevel, RoomObjectCategory, RoomObjectVaria
 import { FC, useState } from 'react';
 import { formatCameraPhotoDate, GetAllowedCameraPhotoUrl, GetUserProfile, LocalizeText, ReportType } from '../../../../api';
 import { DraggableWindow } from '../../../../common';
-import { getPhotoCreator, useFurnitureExternalImageWidget, useHelp, useNotification, useRoom } from '../../../../hooks';
+import { getPhotoCreator, useFurnitureExternalImageWidget, useHelp, useNotificationActions, useRoom } from '../../../../hooks';
 import { BaseButton } from '../../../../common/BaseButton';
 import { Hint } from '../../../../common/Tooltip';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_ENLARGE_FRAME_SCALE, HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldExternalImageView } from './handheld/HandheldExternalImageView';
 
 // Official stories_image_widget: the photo in a 1px black outline on a translucent panel, browse arrows
 // either side, date and creator under it, and report / remove / close at the top right.
@@ -18,10 +21,11 @@ export const FurnitureExternalImageView: FC<{}> = (props) => {
         currentObjectIds = [],
         onClose = null
     } = useFurnitureExternalImageWidget();
-    const { report = null } = useHelp();
-    const { roomSession = null } = useRoom();
-    const { showConfirm = null } = useNotification();
+    const { report = null } = useHelp('report');
+    const { roomSession = null } = useRoom('roomSession');
+    const { showConfirm = null } = useNotificationActions();
     const [failedUrl, setFailedUrl] = useState('');
+    const isHandheld = useIsHandheld();
 
     if (objectId === -1 || currentPhotoIndex === -1) return null;
 
@@ -70,9 +74,29 @@ export const FurnitureExternalImageView: FC<{}> = (props) => {
         );
     };
 
+    if (isHandheld)
+        return (
+            <HandheldExternalImageView
+                canBrowse={canBrowse}
+                canRemove={canRemove}
+                caption={caption}
+                creatorName={creator.name}
+                date={creationDate}
+                photoUrl={photoUrl && photoUrl !== failedUrl ? photoUrl : ''}
+                position={`${currentPhotoIndex + 1} / ${currentPhotos.length}`}
+                onClose={onClose}
+                onCreator={() => creator.id > 0 && GetUserProfile(creator.id)}
+                onNext={() => browse(1)}
+                onPhotoError={() => setFailedUrl(photoUrl)}
+                onPrevious={() => browse(-1)}
+                onRemove={onRemove}
+                onReport={onReport}
+            />
+        );
+
     return (
         <NativeTextTree>
-            <DraggableWindow uniqueKey="photo-viewer" handleSelector=".octane-photo-viewer__panel">
+            <DraggableWindow handheldScale={HANDHELD_TOUCH_FRAME_SCALE} handheldMaxScale={HANDHELD_ENLARGE_FRAME_SCALE} uniqueKey="photo-viewer" handleSelector=".octane-photo-viewer__panel">
                 <div className="octane-photo-viewer">
                     <div className="octane-photo-viewer__panel" />
                     <div className="octane-photo-viewer__photo">

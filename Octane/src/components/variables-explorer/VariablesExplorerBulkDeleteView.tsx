@@ -2,6 +2,9 @@ import { FC, useState } from 'react';
 import { expandLocalizedText, localizeWithFallback } from '../../api';
 import { Button, DraggableWindowPosition, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Text } from '../../common';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { HANDHELD_MIN_FRAME_SCALE } from '../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldVariablesExplorerBulkDelete } from './HandheldVariablesExplorerViews';
 
 export interface VariablesExplorerBulkDeleteViewProps {
     variableName: string;
@@ -14,6 +17,7 @@ export interface VariablesExplorerBulkDeleteViewProps {
 export const VariablesExplorerBulkDeleteView: FC<VariablesExplorerBulkDeleteViewProps> = ({ variableName, busy, onConfirm, onCancel }) => {
     const [typed, setTyped] = useState('');
     const matches = typed === variableName;
+    const isHandheld = useIsHandheld();
     const warning = expandLocalizedText(
         localizeWithFallback(
             'wiredfurni.params.web_api.permissions.bulk_delete.warning.desc',
@@ -22,9 +26,23 @@ export const VariablesExplorerBulkDeleteView: FC<VariablesExplorerBulkDeleteView
         (key) => localizeWithFallback(key, '') || null
     );
 
+    if (isHandheld)
+        return (
+            <HandheldVariablesExplorerBulkDelete
+                busy={busy}
+                matches={matches}
+                typed={typed}
+                variableName={variableName}
+                warning={warning}
+                onCancel={onCancel}
+                onConfirm={onConfirm}
+                onTyped={setTyped}
+            />
+        );
+
     return (
         <NativeTextTree>
-            <OctaneCardView
+            <OctaneCardView handheldScale={HANDHELD_MIN_FRAME_SCALE}
                 className="min-w-[360px] max-w-[360px] octane-variables-explorer-window"
                 theme="primary-slim"
                 uniqueKey="variables-explorer-bulk-delete"

@@ -5,6 +5,9 @@ import { AirModalDialog } from '../../../common';
 import { BaseButton } from '../../../common/BaseButton';
 import { NativeTextTree } from '../../../common/native-text/NativeTextTree';
 import { HabboWayNavButtonView, HabboWayPageDotsView, LibraryImageView } from './HabboWayPagerView';
+import { useIsHandheld } from '../../../hooks/handheld/useHandheldLayout';
+import { HandheldSafetyBookletView } from './HandheldHabboWayViews';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../api/handheld/handheldWindowFit';
 
 interface SafetyBookletViewProps {
     page: number;
@@ -21,10 +24,30 @@ export const SafetyBookletView: FC<SafetyBookletViewProps> = ({ page, setPage, s
     const quizDisabled = GetConfigurationValue<boolean>('safety_quiz.disabled', false);
     const isFinal = page >= SAFETY_BOOKLET_FINAL_PAGE;
     const back = () => setPage(Math.max(0, page - 1));
+    const isHandheld = useIsHandheld();
+    const readIt = () => {
+        startQuiz(SAFETY_QUIZ_CODE);
+        setPage(-1);
+    };
+
+    if (isHandheld) {
+        return (
+            <HandheldSafetyBookletView
+                finalPage={SAFETY_BOOKLET_FINAL_PAGE}
+                infoIcon={infoIcon}
+                library={library}
+                page={page}
+                quizDisabled={quizDisabled}
+                onClose={() => setPage(-1)}
+                onFinish={quizDisabled ? readIt : () => startQuiz(SAFETY_QUIZ_CODE)}
+                onPage={setPage}
+            />
+        );
+    }
 
     return (
         <NativeTextTree>
-            <AirModalDialog
+            <AirModalDialog handheldScale={HANDHELD_TOUCH_FRAME_SCALE}
                 className="octane-habboway is-safety"
                 subtitle={localizeWithFallback('safety.booklet.frame.subtitle', 'SAFETY GUIDE')}
                 title={localizeWithFallback('safety.booklet.frame.title', 'Stay safe in Habbo')}
@@ -82,10 +105,7 @@ export const SafetyBookletView: FC<SafetyBookletViewProps> = ({ page, setPage, s
                                 <BaseButton
                                     className="octane-habboway__action"
                                     type="button"
-                                    onClick={() => {
-                                        startQuiz(SAFETY_QUIZ_CODE);
-                                        setPage(-1);
-                                    }}
+                                    onClick={readIt}
                                 >
                                     {localizeWithFallback('habbo.way.ok.button', 'Read it!')}
                                 </BaseButton>

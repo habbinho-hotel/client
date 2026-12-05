@@ -1,5 +1,5 @@
 import { FC, useMemo } from 'react';
-import { buildTimezoneOptions, GetConfigurationValue, LocalizeText, localizeWithFallback } from '../../../../api';
+import { buildTimezoneOptions, GetConfigurationList, LocalizeText, localizeWithFallback } from '../../../../api';
 import { Text } from '../../../../common';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
 import { Select } from '../../../../common/Select';
@@ -7,8 +7,8 @@ import { useRoom, useWiredTools } from '../../../../hooks';
 
 /** The room's wired timezone (the settings tab), or the hotel's when the room has none. */
 export const useWiredRoomTimezone = () => {
-    const { roomSession = null } = useRoom();
-    const { roomSettings = null } = useWiredTools();
+    const { roomSession = null } = useRoom('roomSession');
+    const { roomSettings = null } = useWiredTools('roomSettings');
     const hotelZone = roomSession?.hotelTimeZone || 'UTC';
 
     return { hotelZone, roomZone: roomSettings?.timezone || hotelZone };
@@ -30,7 +30,7 @@ export const resolveConditionTimezone = (value: string, roomZone: string) => (va
 export const WiredConditionTimezoneSection: FC<WiredConditionTimezoneSectionProps> = ({ value, onChange }) => {
     const { hotelZone, roomZone } = useWiredRoomTimezone();
     const selected = resolveConditionTimezone(value, roomZone);
-    const options = useMemo(() => buildTimezoneOptions(selected, hotelZone, GetConfigurationValue<string>('wired.timezones', '')), [hotelZone, selected]);
+    const options = useMemo(() => buildTimezoneOptions(selected, hotelZone, GetConfigurationList('wired.timezones')), [hotelZone, selected]);
 
     if (options.length <= 1) return null;
 

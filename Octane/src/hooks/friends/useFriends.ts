@@ -10,7 +10,6 @@ import {
     FriendParser,
     FriendRequestsEvent,
     GetFriendRequestsComposer,
-    GetSessionDataManager,
     MessageErrorEvent,
     MessengerInitComposer,
     MessengerInitEvent,
@@ -24,7 +23,7 @@ import {
     SetRelationshipStatusComposer
 } from '@octane/renderer';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { registerSharedHook, useSharedHook } from '@/state/useSharedHook';
+import { createSharedFieldsHook, registerSharedHook, useSharedHook } from '@/state/useSharedHook';
 import {
     CloneObject,
     getFollowErrorTextKey,
@@ -40,7 +39,8 @@ import {
 } from '../../api';
 import { shouldNotifyFriendOnline, useFriendOnlineNotificationStore } from './friendOnlineNotificationStore';
 import { useMessageEvent, useOctaneEvent } from '../events';
-import { useNotification } from '../notification';
+import { useNotificationActions } from '../notification';
+import { useUserDataSnapshot } from '../session/useSessionSnapshots';
 
 /** AcceptFriendRequestEvent refuses a count above this. */
 const MAXIMUM_BULK_REQUEST_RESPONSES = 100;
@@ -58,9 +58,7 @@ export const bulkAcceptRequestIds = (requests: MessengerRequest[]): number[] =>
 /**
  * Internal singleton store for friend-list state + actions. Public
  * consumers should use useFriendsState (read-only — friends arrays,
- * settings, derived online/offline split) or useFriendsActions
- * (imperative — request / response / follow / update). useFriends is
- * the legacy shim that composes both.
+ * settings, derived online/offline split) or useFriends.
  */
 const useFriendsStore = () => {
     const [friends, setFriends] = useState<MessengerFriend[]>([]);
@@ -71,7 +69,8 @@ const useFriendsStore = () => {
     const [offlineMessagesReady, setOfflineMessagesReady] = useState(false);
     const friendsRef = useRef<MessengerFriend[]>([]);
     const lastRequestedFriendIdRef = useRef<number>(-1);
-    const { simpleAlert = null, showSingleBubble = null } = useNotification();
+    const { simpleAlert = null, showSingleBubble = null } = useNotificationActions();
+    const { userId: sessionUserId } = useUserDataSnapshot();
 
     const onlineFriends = useMemo(() => {
         const onlineFriends = friends.filter((friend) => friend.online);
@@ -144,7 +143,7 @@ const useFriendsStore = () => {
     };
 
     const canRequestFriend = (userId: number) => {
-        if (userId === GetSessionDataManager().userId) return false;
+        if (userId === sessionUserId) return false;
 
         if (getFriend(userId)) return false;
 
@@ -448,74 +447,26 @@ const useFriendsStore = () => {
  * "I've already hidden this banner" state, not server-driven).
  */
 export const useFriendsState = () => {
-    const {
-        friends,
-        requests,
-        sentRequests,
-        dismissedRequestIds,
-        setDismissedRequestIds,
-        settings,
-        onlineFriends,
-        offlineFriends,
-        getFriend,
-        canRequestFriend,
-        isFriendListFull
-    } = useSharedHook(useFriendsStore);
-
-    return {
-        friends,
-        requests,
-        sentRequests,
-        dismissedRequestIds,
-        setDismissedRequestIds,
-        settings,
-        onlineFriends,
-        offlineFriends,
-        getFriend,
-        canRequestFriend,
-        isFriendListFull
-    };
+    return useSharedHook(useFriendsStore, (state) => ({
+        friends: state.friends,
+        requests: state.requests,
+        sentRequests: state.sentRequests,
+        dismissedRequestIds: state.dismissedRequestIds,
+        setDismissedRequestIds: state.setDismissedRequestIds,
+        settings: state.settings,
+        onlineFriends: state.onlineFriends,
+        offlineFriends: state.offlineFriends,
+        getFriend: state.getFriend,
+        canRequestFriend: state.canRequestFriend,
+        isFriendListFull: state.isFriendListFull
+    }));
 };
 
 /**
- * Imperative slice of the friends store: request a new friendship,
- * respond to an incoming request, follow a friend, update an existing
- * relationship.
- */
-export const useFriendsActions = () => {
-    const {
-        showFriendListFullAlert,
-        requestFriend,
-        requestResponse,
-        requestResponseAll,
-        followFriend,
-        updateRelationship,
-        addCategory,
-        renameCategory,
-        removeCategory,
-        moveFriendToCategory
-    } = useSharedHook(useFriendsStore);
-
-    return {
-        showFriendListFullAlert,
-        requestFriend,
-        requestResponse,
-        requestResponseAll,
-        followFriend,
-        updateRelationship,
-        addCategory,
-        renameCategory,
-        removeCategory,
-        moveFriendToCategory
-    };
-};
-
-/**
- * @deprecated Prefer `useFriendsState` (read-only friends list) and
- * `useFriendsActions` (request / follow / update) directly. This shim
- * composes both into the historical `useFriends()` shape so the 16
+ * @deprecated Prefer `useFriendsState` (read-only friends list) for reads.
+ * This shim returns the historical `useFriends()` shape so the 16
  * existing consumers keep working unchanged.
  */
-export const useFriends = () => useSharedHook(useFriendsStore);
+export const useFriends = createSharedFieldsHook(useFriendsStore);
 
 registerSharedHook(useFriendsStore);

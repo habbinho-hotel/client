@@ -1,11 +1,14 @@
-import { AddLinkEventTracker, CreateLinkEvent, DailyTaskData, GetSessionDataManager, ILinkEventTracker, RemoveLinkEventTracker } from '@octane/renderer';
+import { AddLinkEventTracker, CreateLinkEvent, DailyTaskData, ILinkEventTracker, RemoveLinkEventTracker } from '@octane/renderer';
 import { FC, useEffect, useMemo, useState } from 'react';
 import { getDailyTaskImageUrl, getDailyTaskProgressPercent, getDailyTaskRewardIcon, getDailyTaskStyle, getDailyTasksWindowCaption, localizeWithFallback } from '../../api';
 import { Button, DraggableWindowPosition, LayoutBadgeImageView, LayoutCurrencyIcon, LayoutFurniIconImageView, LayoutProgressBar, Text } from '../../common';
-import { useDailyTasks } from '../../hooks';
+import { useDailyTasks, useUserDataSnapshot } from '../../hooks';
 import { OctaneCard } from '../../layout';
 import { Hint } from '../../common/Tooltip';
 import { NativeTextTree } from '../../common/native-text/NativeTextTree';
+import { DraggableWindow } from '../../common/draggable-window';
+import { useIsHandheld } from '../../hooks/handheld/useHandheldLayout';
+import { HandheldDailyTasksView } from './HandheldDailyTasksView';
 
 /** One row of the official daily tasks list (task_template 402x119). */
 const DailyTaskRowView: FC<{ task: DailyTaskData; onClaim: (task: DailyTaskData) => void }> = ({ task, onClaim }) => {
@@ -95,7 +98,9 @@ export const DailyTasksView: FC<{}> = () => {
     const [, setTick] = useState(0);
     const { activeTasks = [], unclaimedTasks = [], requestTasks = null, claimTask = null } = useDailyTasks();
 
-    const hasClub = GetSessionDataManager().clubLevel > 0;
+    const { clubLevel } = useUserDataSnapshot();
+    const hasClub = clubLevel > 0;
+    const isHandheld = useIsHandheld();
 
     useEffect(() => {
         const linkTracker: ILinkEventTracker = {
@@ -147,10 +152,32 @@ export const DailyTasksView: FC<{}> = () => {
 
     const onClaim = (task: DailyTaskData) => claimTask && claimTask(task.taskId);
 
+    // Phone layout: one sheet in the phone's own look; the unclaimed rewards window is its second tab.
+    if (isHandheld) {
+        return (
+            <DraggableWindow handheldSheet uniqueKey="daily-tasks">
+                <HandheldDailyTasksView
+                    activeTasks={activeTasks}
+                    maxSecondsLeft={maxSecondsLeft}
+                    hasClub={hasClub}
+                    tab={showUnclaimed ? 'unclaimed' : 'today'}
+                    unclaimedTasks={unclaimedTasks}
+                    onClaim={onClaim}
+                    onClose={() => {
+                        setIsVisible(false);
+                        setShowUnclaimed(false);
+                    }}
+                    onGetHc={() => CreateLinkEvent('catalog/open/hc_membership')}
+                    onTab={(tab) => setShowUnclaimed(tab === 'unclaimed')}
+                />
+            </DraggableWindow>
+        );
+    }
+
     return (
         <NativeTextTree>
             <>
-                <OctaneCard className="octane-daily-tasks" uniqueKey="daily-tasks" windowPosition={DraggableWindowPosition.TOP_CENTER} offsetTop={-30}>
+                <OctaneCard className="octane-daily-tasks" handheldSheet uniqueKey="daily-tasks" windowPosition={DraggableWindowPosition.TOP_CENTER} offsetTop={-30}>
                     <OctaneCard.Header headerText={getDailyTasksWindowCaption(maxSecondsLeft)} onCloseClick={() => setIsVisible(false)} />
                     <OctaneCard.Content className="octane-daily-tasks-content">
                         {unclaimedTasks.length > 0 && (
@@ -188,6 +215,7 @@ export const DailyTasksView: FC<{}> = () => {
                     <OctaneCard
                         className="octane-daily-tasks octane-daily-tasks-unclaimed"
                         uniqueKey="daily-tasks-unclaimed"
+                        handheldSheet
                         windowPosition={DraggableWindowPosition.CENTER}
                     >
                         <OctaneCard.Header

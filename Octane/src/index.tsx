@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from 'react-error-boundary';
 import { App } from './App';
+import { startHandheldWatcher } from './api/handheld/handheldWatcher';
 import { LoadingView } from './components/loading/LoadingView';
 
 const queryClient = new QueryClient({
@@ -41,6 +42,7 @@ import './css/soundboard/Soundboard.css';
 
 import './css/common/Buttons.css';
 import './css/common/UbuntuDropmenu.css';
+import './css/common/HierarchicalDropdown.css';
 import './css/habbo/HabboSkin.css';
 import './css/common/PrefixEffects.css';
 
@@ -119,6 +121,7 @@ import './css/user-settings/UserSettingsView.css';
 import './css/vault/VaultView.css';
 import './css/widgets/FurnitureWidgets.css';
 import './css/WiredView.css';
+import './css/wired-tools/WiredTable.css';
 import './css/camera/CameraWidget.css';
 import './css/catalog/CatalogGiftView.css';
 import './css/catalog/MarketplacePostOfferView.css';
@@ -136,27 +139,81 @@ import './css/collectibles/Collectibles.css';
 import './css/room/VimeoDisplay.css';
 import './css/navigator/NavigatorView.css';
 import './css/navigator/RaidProtection.css';
+// After the window and toolbar styles, so the phone layout's rules win over the ones they adapt.
+import './css/handheld/HandheldTokens.css';
+import './css/handheld/Handheld.css';
+import './css/handheld/HandheldSheet.css';
+import './css/handheld/HandheldCatalog.css';
+import './css/handheld/HandheldInventory.css';
+import './css/handheld/HandheldLooks.css';
+import './css/handheld/HandheldNavigator.css';
+import './css/handheld/HandheldSocial.css';
+import './css/handheld/HandheldProfile.css';
+import './css/handheld/HandheldRewardTrack.css';
+import './css/handheld/HandheldSettings.css';
+import './css/handheld/HandheldBadgeCreator.css';
+import './css/handheld/HandheldTalent.css';
+import './css/handheld/HandheldForum.css';
+import './css/handheld/HandheldProgress.css';
+import './css/handheld/HandheldFrames.css';
+import './css/handheld/HandheldRoomHud.css';
+import './css/handheld/HandheldHud.css';
+import './css/handheld/HandheldChat.css';
+import './css/handheld/HandheldDrawer.css';
+import './css/handheld/HandheldDialogs.css';
+import './css/handheld/HandheldWindows.css';
+import './css/handheld/HandheldFloorplan.css';
+import './css/handheld/HandheldCamera.css';
+import './css/handheld/HandheldHotelView.css';
+import './css/handheld/HandheldCollectibles.css';
+import './css/handheld/HandheldWiredTools.css';
+import './css/handheld/HandheldAchievements.css';
+import './css/handheld/HandheldMentions.css';
+import './css/handheld/HandheldBuildHeight.css';
+import './css/handheld/HandheldHousekeeping.css';
+import './css/handheld/HandheldModTools.css';
+import './css/handheld/HandheldFortuneWheel.css';
+import './css/handheld/HandheldChatHistory.css';
+import './css/handheld/HandheldRoomSettings.css';
+import './css/handheld/HandheldInventoryDialogs.css';
+import './css/handheld/HandheldShopDialogs.css';
+import './css/handheld/HandheldRoomExtras.css';
+import './css/handheld/HandheldHelp.css';
+import './css/handheld/HandheldWiredEditor.css';
+import './css/handheld/HandheldFurniWidgets.css';
+import './css/handheld/HandheldFurniDialogs.css';
+import './css/handheld/HandheldGroups.css';
+import './css/handheld/HandheldLeftovers.css';
+import './css/handheld/HandheldOnboarding.css';
+import './css/handheld/HandheldClub.css';
+import './css/handheld/HandheldPlayerWidgets.css';
+import './css/handheld/HandheldRoomTools.css';
+import './css/handheld/HandheldStaffTools.css';
+import './css/handheld/HandheldAbout.css';
 import './css/common/ClassicScrollbar.css';
 
 document.documentElement.classList.add('has-classic-scrollbar');
 
 // Mounted by bootstrap once the configuration is in; importing this module only loads the UI.
 export const mountApp = (): void => {
+    // The phone layout is decided before the first paint, so a phone never flashes the desktop layout.
+    startHandheldWatcher();
+
     createRoot(document.getElementById('root')).render(
-    <StrictMode>
-        <QueryClientProvider client={queryClient}>
-            <ErrorBoundary
-                fallbackRender={({ error }) => (
-                    <LoadingView
-                        isError={true}
-                        message={`Something went wrong.\n${(error as Error)?.message ?? 'Unknown error'}`}
-                        homeUrl={window.location.origin + '/'}
-                    />
-                )}
-            >
-                <App />
-            </ErrorBoundary>
-        </QueryClientProvider>
-    </StrictMode>
-);
+        <StrictMode>
+            <QueryClientProvider client={queryClient}>
+                <ErrorBoundary
+                    fallbackRender={({ error }) => (
+                        <LoadingView
+                            isError={true}
+                            message={`Something went wrong.\n${(error as Error)?.message ?? 'Unknown error'}`}
+                            homeUrl={window.location.origin + '/'}
+                        />
+                    )}
+                >
+                    <App />
+                </ErrorBoundary>
+            </QueryClientProvider>
+        </StrictMode>
+    );
 };

@@ -14,7 +14,7 @@ import {
 import { FC, useState } from 'react';
 import { DispatchUiEvent, LocalizeText, localizeWithFallback, NotificationAlertType, RoomWidgetUpdateRoomObjectEvent } from '../../../api';
 import { WidgetErrorBoundary } from '../../../common';
-import { useObjectRemoveConfirm, useOctaneEvent, useNotification, usePollSubscriptions, useRoom } from '../../../hooks';
+import { useObjectRemoveConfirm, useOctaneEvent, useNotificationActions, usePollSubscriptions, useRoom } from '../../../hooks';
 import { AvatarInfoWidgetView } from './avatar-info/AvatarInfoWidgetView';
 import { BuildHeightWidgetView } from './BuildHeightWidgetView';
 import { ChatWidgetView } from './chat/ChatWidgetView';
@@ -24,6 +24,7 @@ import { UserChooserWidgetView } from './choosers/UserChooserWidgetView';
 import { DoorbellWidgetView } from './doorbell/DoorbellWidgetView';
 import { FriendRequestWidgetView } from './friend-request/FriendRequestWidgetView';
 import { FurnitureWidgetsView } from './furniture/FurnitureWidgetsView';
+import { HandheldPlacementBarView } from './handheld-placement/HandheldPlacementBarView';
 import { MonsterPlantBreedingView } from './pet-breeding/MonsterPlantBreedingView';
 import { PetBreedingView } from './pet-breeding/PetBreedingView';
 import { PetPackageWidgetView } from './pet-package/PetPackageWidgetView';
@@ -46,8 +47,8 @@ const MAX_ZOOM_SHIFT = 3;
 export const RoomWidgetsView: FC<{}> = (props) => {
     useObjectRemoveConfirm();
 
-    const { roomSession = null } = useRoom();
-    const { simpleAlert = null } = useNotification();
+    const { roomSession = null } = useRoom('roomSession');
+    const { simpleAlert = null } = useNotificationActions();
     const [adTooltip, setAdTooltip] = useState<{ objectId: number; text: string }>(null);
 
     const getAdObject = (event: RoomEngineObjectEvent) => {
@@ -314,6 +315,9 @@ export const RoomWidgetsView: FC<{}> = (props) => {
                 </WidgetErrorBoundary>
                 <WidgetErrorBoundary name="FriendRequestWidget">
                     <FriendRequestWidgetView />
+                </WidgetErrorBoundary>
+                <WidgetErrorBoundary name="HandheldPlacementBar">
+                    <HandheldPlacementBarView />
                 </WidgetErrorBoundary>
             </WidgetErrorBoundary>
         </NativeTextTree>

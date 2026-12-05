@@ -2,12 +2,16 @@ import { CreateLinkEvent, GetRenderer, GetRoomEngine, OctaneTexture, TextureUtil
 import { FC, useEffect, useRef } from 'react';
 import { blitRoomCanvasToViewfinder, CameraPicture, CaptureCameraRenderMessage, GetCameraRenderMode, GetRoomSession, getViewfinderRoomFrame, LocalizeText, NotificationAlertType, PlaySound, SoundNames } from '../../../api';
 import { Column, DraggableWindow } from '../../../common';
-import { useCamera, useNotification, useRoom } from '../../../hooks';
+import { useCamera, useNotificationActions, useRoom } from '../../../hooks';
 import { getNextEmptyCameraSlot, willFillLastCameraSlot } from '../CameraAirUtilities';
 import { CameraCenteredText, CameraNativeText } from './CameraNativeText';
 import { BaseButton } from '../../../common/BaseButton';
 import { Hint } from '../../../common/Tooltip';
 import { NativeTextTree } from '../../../common/native-text/NativeTextTree';
+import { HANDHELD_PAN_ONLY_SCALE } from '../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../hooks/handheld/useHandheldLayout';
+import { HandheldCameraCaptureView } from './HandheldCameraCaptureView';
+import { onSessionReset } from '../../../api/octane/session/SessionLifecycle';
 
 export interface CameraWidgetCaptureViewProps {
     onClose: () => void;
@@ -20,6 +24,11 @@ const AIR_FALLBACK_FRAME_INTERVAL: number = 100;
 const ROOM_STREAM_FRAME_RATE: number = 60;
 let hasShownFullRollAlert: boolean = false;
 
+// The full-roll alert is shown once per session.
+onSessionReset(() => {
+    hasShownFullRollAlert = false;
+});
+
 export const CameraWidgetCaptureView: FC<CameraWidgetCaptureViewProps> = (props) => {
     const { onClose = null, onEdit = null, onDelete = null } = props;
     const {
@@ -30,8 +39,10 @@ export const CameraWidgetCaptureView: FC<CameraWidgetCaptureViewProps> = (props)
         activePictureSlotIndex = 0,
         setActivePictureSlotIndex = null
     } = useCamera();
-    const { simpleAlert = null } = useNotification();
-    const { roomBackgroundColor = 0 } = useRoom();
+    const { simpleAlert = null } = useNotificationActions();
+    const { roomBackgroundColor = 0 } = useRoom('roomBackgroundColor');
+    // On a phone the same viewfinder, shutter and roll are laid out by HandheldCameraCaptureView.
+    const isHandheld = useIsHandheld();
     const elementRef = useRef<HTMLCanvasElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const flashRef = useRef<HTMLDivElement>(null);
@@ -122,7 +133,8 @@ export const CameraWidgetCaptureView: FC<CameraWidgetCaptureViewProps> = (props)
             video.classList.remove('octane-camera-viewfinder__stream--ready');
             stream?.getTracks().forEach((track) => track.stop());
         };
-    }, [selectedPicture]);
+        // The phone layout mounts its own viewfinder: the stream follows it when the layout changes.
+    }, [selectedPicture, isHandheld]);
 
     useEffect(() => {
         const capturedSlot = pendingCapturedSlotRef.current;
@@ -231,9 +243,41 @@ export const CameraWidgetCaptureView: FC<CameraWidgetCaptureViewProps> = (props)
     const activeSlotIndex = selectedPictureIndex > -1 ? selectedPictureIndex : activePictureSlotIndex;
     const hasPictures = cameraRoll.some((picture) => !!picture);
 
+    const selectSlot = (index: number) => {
+        if (isTakingPictureRef.current) return;
+
+        setActivePictureSlotIndex(index);
+        setSelectedPictureIndex(cameraRoll[index] ? index : -1);
+    };
+
+    const deleteSelectedPicture = () => {
+        if (!isTakingPictureRef.current) onDelete();
+    };
+
+    if (isHandheld) {
+        return (
+            <HandheldCameraCaptureView
+                activeSlotIndex={activeSlotIndex}
+                cameraRoll={cameraRoll}
+                canvasRef={elementRef}
+                flashRef={flashRef}
+                rollLimit={CAMERA_ROLL_LIMIT}
+                selectedPicture={selectedPicture}
+                selectedPictureIndex={selectedPictureIndex}
+                videoRef={videoRef}
+                onClose={onClose}
+                onDelete={deleteSelectedPicture}
+                onEdit={onEdit}
+                onHelp={() => CreateLinkEvent('habbopages/camera')}
+                onShutter={takePicture}
+                onSlot={selectSlot}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <DraggableWindow>
+            <DraggableWindow handheldScale={HANDHELD_PAN_ONLY_SCALE} uniqueKey="camera-capture">
                 <Column center className="octane-camera-capture" gap={0}>
                     <div className="octane-camera-capture__body drag-handler">
                         <div className="octane-camera-capture__title">
@@ -299,12 +343,7 @@ export const CameraWidgetCaptureView: FC<CameraWidgetCaptureViewProps> = (props)
                                         type="button"
                                         className="octane-camera-roll__slot-button"
                                         aria-label={picture ? LocalizeText('camera.editor.button.tooltip') : LocalizeText('camera.take.photo.button.tooltip')}
-                                        onClick={() => {
-                                            if (isTakingPictureRef.current) return;
-
-                                            setActivePictureSlotIndex(index);
-                                            setSelectedPictureIndex(picture ? index : -1);
-                                        }}
+                                        onClick={() => selectSlot(index)}
                                     >
                                         {picture && <img alt="" src={picture.imageUrl} />}
                                     </BaseButton>
@@ -314,9 +353,7 @@ export const CameraWidgetCaptureView: FC<CameraWidgetCaptureViewProps> = (props)
                                                 type="button"
                                                 className="octane-camera-roll__delete"
                                                 aria-label={LocalizeText('camera.delete.button.text')}
-                                                onClick={() => {
-                                                    if (!isTakingPictureRef.current) onDelete();
-                                                }}
+                                                onClick={deleteSelectedPicture}
                                             />
                                         </Hint>
                                     )}

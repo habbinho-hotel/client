@@ -2,7 +2,8 @@ import { FC, useState } from 'react';
 import { LocalizeText, localizeWithFallback, NotificationAlertType } from '../../../../api';
 import { Button, OctaneCardContentView, OctaneCardHeaderView, OctaneCardView, Text } from '../../../../common';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
-import { useNotification } from '../../../../hooks';
+import { useNotificationActions } from '../../../../hooks';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
 
 interface FriendsRoomInviteViewProps {
     selectedFriendsIds: number[];
@@ -13,11 +14,11 @@ interface FriendsRoomInviteViewProps {
 export const FriendsRoomInviteView: FC<FriendsRoomInviteViewProps> = (props) => {
     const { selectedFriendsIds = null, onCloseClick = null, sendRoomInvite = null } = props;
     const [roomInviteMessage, setRoomInviteMessage] = useState<string>('');
-    const { simpleAlert = null } = useNotification();
+    const { simpleAlert = null } = useNotificationActions();
 
     return (
         <NativeTextTree>
-            <OctaneCardView
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE}
                 className="octane-friends-room-invite min-w-0 max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)]"
                 theme="primary-slim"
                 uniqueKey="octane-friends-room-invite"

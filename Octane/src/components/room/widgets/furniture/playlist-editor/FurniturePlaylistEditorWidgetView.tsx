@@ -6,6 +6,9 @@ import { DiskInventoryView } from './DiskInventoryView';
 import { SongPlaylistView } from './SongPlaylistView';
 import '../../../../../css/room/FurniWindowsCAir.css';
 import { NativeTextTree } from '../../../../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../../hooks/handheld/useHandheldLayout';
+import { HandheldPlaylistEditorView } from '../handheld/HandheldPlaylistEditorView';
 
 export const FurniturePlaylistEditorWidgetView: FC<{}> = (props) => {
     const {
@@ -19,11 +22,31 @@ export const FurniturePlaylistEditorWidgetView: FC<{}> = (props) => {
         addToPlaylist = null
     } = useFurniturePlaylistEditorWidget();
 
+    const isHandheld = useIsHandheld();
+
     if (objectId === -1) return null;
+
+    if (isHandheld)
+        return (
+            <HandheldPlaylistEditorView
+                music={<DiskInventoryView addToPlaylist={addToPlaylist} diskInventory={diskInventory} />}
+                playlist={
+                    <SongPlaylistView
+                        currentPlayingIndex={currentPlayingIndex}
+                        furniId={objectId}
+                        playlist={playlist}
+                        removeFromPlaylist={removeFromPlaylist}
+                        togglePlayPause={togglePlayPause}
+                    />
+                }
+                playlistCount={playlist?.length ?? 0}
+                onClose={onClose}
+            />
+        );
 
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-playlist-editor-widget" theme="primary-slim">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} uniqueKey="playlist-editor" className="octane-playlist-editor-widget" theme="primary-slim">
                 <OctaneCardHeaderView headerText={LocalizeText('playlist.editor.title')} onCloseClick={onClose} />
                 <OctaneCardContentView>
                     <div className="playlist-editor-layout flex flex-row gap-1 h-full min-h-0">

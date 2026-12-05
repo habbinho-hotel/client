@@ -19,8 +19,11 @@ import { OctaneCardContentView, OctaneCardHeaderView, OctaneCardView } from '../
 import { BaseButton } from '../../../../common/BaseButton';
 import { Checkbox } from '../../../../common/Checkbox';
 import { Radio } from '../../../../common/Radio';
-import { useNotification, usePollActions, useUiEvent } from '../../../../hooks';
+import { useNotificationActions, usePollActions, useUiEvent } from '../../../../hooks';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldPollOfferView, HandheldPollQuestionView } from './HandheldPollView';
 
 interface PollOffer {
     id: number;
@@ -48,7 +51,7 @@ export const PollWidgetView: FC = () => {
     const [selected, setSelected] = useState<number[]>([]);
     const [text, setText] = useState('');
     const { startPoll, rejectPoll, answerPoll } = usePollActions();
-    const { simpleAlert = null, showConfirm = null } = useNotification();
+    const { simpleAlert = null, showConfirm = null } = useNotificationActions();
 
     const thank = (endMessage: string) =>
         simpleAlert(
@@ -111,6 +114,8 @@ export const PollWidgetView: FC = () => {
             POLL_CHOICE_NO_BRANCH
         );
     });
+
+    const isHandheld = useIsHandheld();
 
     const acceptOffer = () => {
         if (!offer || offer.starting) return;
@@ -178,9 +183,22 @@ export const PollWidgetView: FC = () => {
     };
 
     if (offer) {
+        if (isHandheld) {
+            return (
+                <HandheldPollOfferView
+                    headline={offer.headline}
+                    starting={offer.starting}
+                    summary={offer.summary}
+                    onAccept={acceptOffer}
+                    onLater={() => setOffer(null)}
+                    onReject={rejectOffer}
+                />
+            );
+        }
+
         return (
             <NativeTextTree>
-                <OctaneCardView className="octane-widget-poll octane-poll" theme="primary-slim">
+                <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-widget-poll octane-poll" theme="primary-slim">
                     <OctaneCardHeaderView headerText={localizeWithFallback('poll_offer_window', 'Poll')} onCloseClick={rejectOffer} />
                     <OctaneCardContentView gap={0} overflow="hidden">
                         <div className="octane-poll-header is-offer">
@@ -211,9 +229,31 @@ export const PollWidgetView: FC = () => {
     const isChoice = question.questionType === POLL_QUESTION_RADIO || question.questionType === POLL_QUESTION_CHECKBOX;
     const pageNumber = Math.min(content.cursor.index + 1, Math.max(content.pageCount, 1));
 
+    if (isHandheld) {
+        return (
+            <HandheldPollQuestionView
+                choices={(question.questionChoices ?? []).map((choice) => choice.choiceText)}
+                groupName={`poll-${content.id}-${question.questionId}`}
+                isChoice={isChoice}
+                maxLength={MAX_TEXT_ANSWER_LENGTH}
+                multi={question.questionType === POLL_QUESTION_CHECKBOX}
+                pageCount={content.pageCount}
+                pageNumber={pageNumber}
+                questionText={question.questionText}
+                selected={selected}
+                startMessage={content.startMessage}
+                text={text}
+                onCancel={cancelContent}
+                onSubmit={submitAnswer}
+                onText={setText}
+                onToggle={toggleChoice}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-widget-poll octane-poll" theme="primary-slim">
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} className="octane-widget-poll octane-poll" theme="primary-slim">
                 <OctaneCardHeaderView headerText={localizeWithFallback('poll_question_title', 'Poll')} onCloseClick={cancelContent} />
                 <OctaneCardContentView gap={0} overflow="hidden">
                     <div className="octane-poll-header">

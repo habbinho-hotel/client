@@ -1,7 +1,6 @@
 import {
     AddLinkEventTracker,
     ApproveAllMembershipRequestsMessageComposer,
-    GetSessionDataManager,
     GroupAdminGiveComposer,
     GroupAdminTakeComposer,
     GroupConfirmMemberRemoveEvent,
@@ -35,15 +34,19 @@ import {
     OctaneCardView,
     Text
 } from '../../../common';
-import { useGroupMemberRemoval, useMessageEvent, useNotification } from '../../../hooks';
+import { useGroupMemberRemoval, useMessageEvent, useNotificationActions, useUserDataSnapshot } from '../../../hooks';
 import { classNames } from '../../../layout';
 import { Select } from '../../../common/Select';
 import { NumberInput } from '../../../common/NumberInput';
 import { BaseButton } from '../../../common/BaseButton';
 import { Hint } from '../../../common/Tooltip';
 import { NativeTextTree } from '../../../common/native-text/NativeTextTree';
+import { HANDHELD_TOUCH_FRAME_SCALE } from '../../../api/handheld/handheldWindowFit';
+import { useIsHandheld } from '../../../hooks/handheld/useHandheldLayout';
+import { HandheldGroupMembersView } from './handheld/HandheldGroupMembersView';
 
 const MEMBERS_REQUEST_INTERVAL_MS = 550;
+const SEARCH_DELAY_MS = 1000;
 
 export const GroupMembersView: FC<{}> = (props) => {
     const [groupId, setGroupId] = useState<number>(-1);
@@ -51,8 +54,12 @@ export const GroupMembersView: FC<{}> = (props) => {
     const [membersData, setMembersData] = useState<GroupMembersParser>(null);
     const [pageId, setPageId] = useState<number>(-1);
     const [totalPages, setTotalPages] = useState<number>(0);
+    // searchText is what is typed; searchQuery what is asked for, 1 s after the last keystroke (AIR GuildMembersWindowCtrl Timer(1000, 1)).
+    const [searchText, setSearchText] = useState<string>('');
     const [searchQuery, setSearchQuery] = useState<string>('');
-    const { showConfirm = null } = useNotification();
+    // The page typed in the footer; asked for on Enter or when the field is left (onPageInputDown / onPageInputClickAway).
+    const [pageDraft, setPageDraft] = useState<string>(null);
+    const { showConfirm = null } = useNotificationActions();
     const pendingActionsRef = useRef<Set<string>>(new Set());
     // The confirm reply only carries the user id, so remember who it was for and whether it was a kick or a block.
     const pendingRemovalRef = useRef<{ groupId: number; userId: number; name: string; block: boolean }>(null);
@@ -60,6 +67,8 @@ export const GroupMembersView: FC<{}> = (props) => {
     const { request: requestMemberRemoval, claimReply, isCurrentSession } = useGroupMemberRemoval();
     const groupIdRef = useRef<number>(-1);
     const blockingEnabled = GetConfigurationValue<boolean>('group.blocking.enabled', true);
+    const isHandheld = useIsHandheld();
+    const { userId: ownUserId } = useUserDataSnapshot();
 
     // Read by the removal confirmation callback; refreshed before it can run.
     useLayoutEffect(() => {
@@ -259,6 +268,21 @@ export const GroupMembersView: FC<{}> = (props) => {
 
     useEffect(() => refreshMembers(), [refreshMembers]);
 
+    useEffect(() => {
+        if (searchText === searchQuery) return;
+
+        const timeout = setTimeout(() => setSearchQuery(searchText), SEARCH_DELAY_MS);
+
+        return () => clearTimeout(timeout);
+    }, [searchText, searchQuery]);
+
+    const submitPageDraft = () => {
+        if (pageDraft === null) return;
+
+        setPageDraft(null);
+        setPageId(Math.min(Math.max(parseInt(pageDraft) || 1, 1), Math.max(1, totalPages)) - 1);
+    };
+
     useEffect(() => () => membersRequests.cancel(), [membersRequests]);
 
     useEffect(() => {
@@ -267,14 +291,43 @@ export const GroupMembersView: FC<{}> = (props) => {
         setMembersData(null);
         setTotalPages(0);
         setSearchQuery('');
+        setSearchText('');
         pendingRemovalRef.current = null;
     }, [groupId]);
 
     if (groupId === -1 || !membersData) return null;
 
+    if (isHandheld)
+        return (
+            <HandheldGroupMembersView
+                blockingEnabled={blockingEnabled}
+                levelId={levelId}
+                membersData={membersData}
+                ownUserId={ownUserId}
+                pageCount={totalPages}
+                pageDraft={pageDraft}
+                pageIndex={pageId}
+                rankDescription={getRankDescription}
+                searchText={searchText}
+                onAccept={acceptMembership}
+                onAcceptAll={acceptAllMemberships}
+                onBlock={blockMember}
+                onClose={() => setGroupId(-1)}
+                onDraft={setPageDraft}
+                onLevel={setLevelId}
+                onPage={(page) => setPageId(Math.min(Math.max(0, page), Math.max(0, totalPages - 1)))}
+                onProfile={(member) => GetUserProfile(member.id)}
+                onRemove={removeMemberOrDeclineMembership}
+                onSearch={setSearchText}
+                onSubmitDraft={submitPageDraft}
+                onToggleAdmin={toggleAdmin}
+                onUnblock={unblockMember}
+            />
+        );
+
     return (
         <NativeTextTree>
-            <OctaneCardView className="octane-groups-window octane-group-members" theme="primary-slim" isResizable={false}>
+            <OctaneCardView handheldScale={HANDHELD_TOUCH_FRAME_SCALE} uniqueKey="group-members" className="octane-groups-window octane-group-members" theme="primary-slim" isResizable={false}>
                 <OctaneCardHeaderView
                     headerText={LocalizeText('group.members.title', ['groupName'], [membersData ? membersData.groupTitle : ''])}
                     onCloseClick={(event) => setGroupId(-1)}
@@ -289,8 +342,8 @@ export const GroupMembersView: FC<{}> = (props) => {
                                 className="octane-groups-input min-h-[calc(1.5em+.5rem+2px)] px-[.5rem] py-[.25rem] text-[.7875rem] rounded-[.2rem] w-full"
                                 placeholder={LocalizeText('group.members.searchinfo')}
                                 type="text"
-                                value={searchQuery}
-                                onChange={(event) => setSearchQuery(event.target.value)}
+                                value={searchText}
+                                onChange={(event) => setSearchText(event.target.value)}
                             />
                             <Select className="octane-groups-select form-select form-select-sm w-full" value={levelId} onChange={(event) => setLevelId(parseInt(event.target.value))}>
                                 <option value="0">{LocalizeText('group.members.search.all')}</option>
@@ -302,6 +355,10 @@ export const GroupMembersView: FC<{}> = (props) => {
                     </div>
                     <Grid className="octane-group-members-list-grid" columnCount={2} overflow="auto">
                         {membersData.result.map((member, index) => {
+                            // member_entry: the admin icon only for an admin or the owner, or when the viewer manages the group.
+                            const showRankIcon =
+                                member.rank === GroupRank.OWNER || member.rank === GroupRank.ADMIN || (membersData.admin && member.rank === GroupRank.MEMBER);
+
                             return (
                                 <Flex key={index} alignItems="center" className="octane-group-member-row" gap={0} overflow="hidden">
                                     <BaseButton type="button" className="octane-group-member-row__avatar cursor-pointer" onClick={() => GetUserProfile(member.id)}>
@@ -326,7 +383,7 @@ export const GroupMembersView: FC<{}> = (props) => {
                                         )}
                                     </Column>
                                     <div className="octane-group-member-row__actions">
-                                        {member.rank !== GroupRank.REQUESTED && member.rank !== GroupRank.BLOCKED && (
+                                        {showRankIcon && (
                                             <div className="flex items-center justify-center">
                                                 <Hint content={LocalizeText(getRankDescription(member))}><BaseButton type="button" aria-label={LocalizeText(getRankDescription(member))}
                                                     className={classNames(
@@ -356,7 +413,7 @@ export const GroupMembersView: FC<{}> = (props) => {
                                                 </BaseButton></Hint>
                                             </Flex>
                                         )}
-                                        {membersData.admin && blockingEnabled && (member.rank === GroupRank.MEMBER || member.rank === GroupRank.ADMIN) && member.id !== GetSessionDataManager().userId && (
+                                        {membersData.admin && blockingEnabled && (member.rank === GroupRank.MEMBER || member.rank === GroupRank.ADMIN) && member.id !== ownUserId && (
                                             <Flex alignItems="center">
                                                 <Hint content={localizeWithFallback('group.members.block', 'Block from group')}><BaseButton aria-label={localizeWithFallback('group.members.block', 'Block from group')}
                                                     className="octane-group-member-row__action cursor-pointer text-[#a81a12] hover:text-[#6f0f0a]"
@@ -367,7 +424,7 @@ export const GroupMembersView: FC<{}> = (props) => {
                                                 </BaseButton></Hint>
                                             </Flex>
                                         )}
-                                        {membersData.admin && member.rank !== GroupRank.OWNER && member.rank !== GroupRank.BLOCKED && member.id !== GetSessionDataManager().userId && (
+                                        {membersData.admin && member.rank !== GroupRank.OWNER && member.rank !== GroupRank.BLOCKED && member.id !== ownUserId && (
                                             <Flex alignItems="center">
                                                 <Hint content={LocalizeText(member.rank === GroupRank.REQUESTED ? 'group.members.reject' : 'group.members.kick')}><BaseButton type="button" aria-label={LocalizeText(member.rank === GroupRank.REQUESTED ? 'group.members.reject' : 'group.members.kick')}
                                                     className="cursor-pointer octane-friends-spritesheet icon-deny"
@@ -393,10 +450,18 @@ export const GroupMembersView: FC<{}> = (props) => {
                             <Text small className="octane-group-members-footer__label">
                                 {localizeWithFallback('group.members.members', `Members (${membersData.totalMembersCount})`, ['count'], [membersData.totalMembersCount.toString()])}
                             </Text>
-                            <NumberInput className="octane-group-members-footer__input" min={1} max={Math.max(1, totalPages)} value={membersData.pageIndex + 1} onChange={(event) => {
-                                    const value = Math.min(Math.max(parseInt(event.target.value) || 1, 1), Math.max(1, totalPages));
-                                    setPageId(value - 1);
-                                }} />
+                            <NumberInput
+                                className="octane-group-members-footer__input"
+                                min={1}
+                                max={Math.max(1, totalPages)}
+                                steppers={false}
+                                value={pageDraft ?? membersData.pageIndex + 1}
+                                onBlur={submitPageDraft}
+                                onChange={(event) => setPageDraft(event.target.value)}
+                                onKeyDown={(event) => {
+                                    if (event.key === 'Enter') submitPageDraft();
+                                }}
+                            />
                             <Text small className="octane-group-members-footer__total">
                                 / {Math.max(1, totalPages)}
                             </Text>

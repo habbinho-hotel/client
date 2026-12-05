@@ -3,8 +3,8 @@ import {
     GetAvatarRenderManager,
     GetCommunication,
     GetConfiguration,
-    GetDesiredResolution,
     GetLocalizationManager,
+    GetRoomContentLoader,
     GetRoomEngine,
     GetRoomSessionManager,
     GetSessionDataManager,
@@ -21,13 +21,15 @@ import {
     PrepareRenderer
 } from '@octane/renderer';
 import { FC, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { clearAccessToken, ClearRememberLogin, ClearRememberLoginIfStill, createBootSteps, exchangeSsoTicketForAccessToken, GetRememberLogin, GetUIVersion, isRememberedLogin, isRememberRejection, persistAccessTokenFromPayload, rememberRequestBody, renewAccessTokenIfDue, StoreRememberLoginFromPayload, withRememberLock, localizeWithFallback } from './api';
+import { clearAccessToken, ClearRememberLogin, ClearRememberLoginIfStill, createBootSteps, exchangeSsoTicketForAccessToken, getPendingPasswordResetToken, GetRememberLogin, GetUIVersion, HOTEL_SESSION_CHANNEL, HOTEL_SESSION_LOGGED_OUT, isRememberedLogin, isRememberRejection, ListenForHotelSettings, persistAccessTokenFromPayload, rememberRequestBody, renewAccessTokenIfDue, StoreRememberLoginFromPayload, withRememberLock, localizeWithFallback } from './api';
 import { Base } from './common';
 import { LoadingView } from './components/loading/LoadingView';
 import { LoginView } from './components/login/LoginView';
 import { MainView } from './components/MainView';
 import { ReconnectView } from './components/reconnect/ReconnectView';
-import { ClearStoredChatHistory, getConnectionFailureAction, shouldClearLoginAfterDisconnect, useConnectionState, useDevicePixelRatio, useMessageEvent, useOctaneEvent } from './hooks';
+import { ClearStoredChatHistory, getConnectionFailureAction, getDisconnectReasonKey, shouldClearLoginAfterDisconnect, useConnectionState, useDevicePixelRatio, useMessageEvent, useOctaneEvent, useSessionLifecycle } from './hooks';
+import { getRoomRenderResolution, isRoomCovered, readHandheldRoomMaxFps, RoomDrawGate } from './api/handheld/handheldRoomRendering';
+import { isHandheldActive, useHandheldStore } from './state/handheldStore';
 import { SharedHookRegistry } from './state/useSharedHook';
 
 OctaneVersion.UI_VERSION = GetUIVersion();
@@ -35,7 +37,10 @@ OctaneVersion.UI_VERSION = GetUIVersion();
 const getViewportDimensions = () => {
     const viewport = window.visualViewport;
     const width = Math.max(1, Math.floor(viewport?.width ?? window.innerWidth));
-    const height = Math.max(1, Math.floor(viewport?.height ?? window.innerHeight));
+    // Phone layout: the on-screen keyboard must not shrink the hotel (the room would resize on every focus);
+    // the chat is lifted above the keyboard by the handheld stylesheet instead.
+    const keyboardOpen = isHandheldActive() && useHandheldStore.getState().keyboardInset > 0;
+    const height = Math.max(1, Math.floor(keyboardOpen ? window.innerHeight : (viewport?.height ?? window.innerHeight)));
 
     return { width, height };
 };
@@ -68,6 +73,8 @@ const hasRememberLogin = (): boolean => !!GetRememberLogin();
 
 export const App: FC<{}> = (props) => {
     const connectionState = useConnectionState();
+    // Ends a player's session (logout, connection closed for good, another player) for every module that keeps state.
+    useSessionLifecycle();
     const devicePixelRatio = useDevicePixelRatio();
     const [isReady, setIsReady] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
@@ -309,6 +316,8 @@ export const App: FC<{}> = (props) => {
         if (action === 'kicked') {
             // ReconnectView shows the reason over the hotel; only a ban forgets the stored login.
             if (shouldClearLoginAfterDisconnect(connectionState.disconnectReason)) clearStoredCredentials();
+            // A logout (from another tab or the website) ends this account's session here too: its chat history goes.
+            else if (getDisconnectReasonKey(connectionState.disconnectReason) === 'logged_out') ClearStoredChatHistory();
         } else if (action === 'login') {
             console.warn('[App] Connection failed before authentication completed — falling back to login');
             fallbackToLogin();
@@ -316,6 +325,20 @@ export const App: FC<{}> = (props) => {
             showSessionExpired();
         }
     }, [connectionState.phase, connectionState.disconnectReason, clearStoredCredentials, fallbackToLogin, isReady, showSessionExpired]);
+
+    useEffect(() => {
+        if (typeof BroadcastChannel === 'undefined') return;
+
+        // A hotel website (or another client tab, through the purse logout) posts { type: 'logged-out' } here when the account logs out,
+        // so this tab forgets the account's chat history.
+        const channel = new BroadcastChannel(HOTEL_SESSION_CHANNEL);
+
+        channel.onmessage = (event: MessageEvent<{ type?: string }>) => {
+            if (event.data?.type === HOTEL_SESSION_LOGGED_OUT) ClearStoredChatHistory();
+        };
+
+        return () => channel.close();
+    }, []);
 
     useMessageEvent<LoadGameUrlEvent>(LoadGameUrlEvent, (event) => {
         const parser = event.getParser();
@@ -333,7 +356,7 @@ export const App: FC<{}> = (props) => {
         return PrepareRenderer({
             width: Math.floor(width),
             height: Math.floor(height),
-            resolution: GetDesiredResolution(),
+            resolution: getRoomRenderResolution(),
             autoDensity: true,
             backgroundAlpha: 0,
             preference: 'webgl',
@@ -374,6 +397,11 @@ export const App: FC<{}> = (props) => {
                 OctaneLogger.LOG_PACKETS = GetConfiguration().getValue<boolean>('system.log.packets', false);
 
                 startRenderer(width, height).catch((error) => OctaneLogger.error('[LoginScreen] Renderer warmup failed', error));
+
+                // The room libraries shipped with the renderer need neither the session data nor the room engine, so
+                // they load alongside the downloads below; the room engine step later waits for the same load.
+                // It logs a library that fails and never rejects.
+                void GetRoomContentLoader().preloadMandatoryLibraries();
 
                 const interpolate = (value: string) => GetConfiguration().interpolate(value);
                 const assetUrls = asStringArray(GetConfiguration().getValue<unknown>('preload.assets.urls')).map(interpolate);
@@ -480,11 +508,13 @@ export const App: FC<{}> = (props) => {
                     });
 
                     if (configInitError) {
-                        OctaneLogger.error('[LoginScreen] Failed to load renderer-config.json — cannot resolve login.screen.enabled', configInitError);
+                        OctaneLogger.error('[LoginScreen] Failed to load the configuration files — cannot resolve login.screen.enabled', configInitError);
                     }
 
                     if (loginScreenEnabled) {
-                        const rememberedSsoTicket = await tryRememberLogin();
+                        // A password reset link asks for the new password on the login screen, also in a browser that
+                        // would otherwise sign in by itself.
+                        const rememberedSsoTicket = getPendingPasswordResetToken() ? null : await tryRememberLogin();
 
                         if (rememberedSsoTicket) {
                             ssoTicket = rememberedSsoTicket;
@@ -499,7 +529,7 @@ export const App: FC<{}> = (props) => {
                     } else {
                         if (configInitError) {
                             setHomeUrl(window.location.origin + '/');
-                            setErrorMessage(`Unable to load renderer-config.json.\n${String((configInitError as Error)?.message ?? configInitError)}`);
+                            setErrorMessage(`Unable to load the configuration files.\n${String((configInitError as Error)?.message ?? configInitError)}`);
                             setIsReady(false);
                             setShowLogin(false);
                             setIsEnteringHotel(false);
@@ -514,6 +544,7 @@ export const App: FC<{}> = (props) => {
                 // Log in while the hotel loads. Messages after the login stay held by the connection
                 // until MainView has mounted and calls ready(), so no handler misses its packets.
                 // A login that failed is replaced by this one; finished boot steps are kept.
+                ListenForHotelSettings();
                 const connected = GetCommunication().init();
 
                 connected.catch(() => undefined);
@@ -563,7 +594,14 @@ export const App: FC<{}> = (props) => {
                 if (!tickersStartedRef.current) {
                     tickersStartedRef.current = true;
                     GetTicker().add((ticker) => GetRoomEngine().update(ticker));
-                    GetTicker().add((ticker) => renderer.render(GetStage()));
+                    // The room engine above updates every frame; only the drawing is skipped (handheldRoomRendering.ts).
+                    const drawGate = new RoomDrawGate(readHandheldRoomMaxFps());
+                    GetTicker().add((ticker) => {
+                        const stage = GetStage();
+
+                        if (drawGate.shouldDraw({ now: ticker.lastTime, handheld: isHandheldActive(), covered: isRoomCovered(), stageEmpty: stage.children.length === 0 }))
+                            renderer.render(stage);
+                    });
                     GetTicker().add((ticker) => GetTexturePool().run());
                 }
 

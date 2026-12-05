@@ -1,9 +1,10 @@
 import { FC } from 'react';
-import { CatalogType, GetConfigurationValue, LocalizeText, ProductTypeEnum, SanitizeHtml } from '../../../../../api';
+import { CatalogType, GetConfigurationValue, LocalizeText, ProductTypeEnum, SanitizeHotelHtml } from '../../../../../api';
 import { findActiveCatalogNode, isCatalogHeadingPage } from '../../../../../api/catalog/CatalogCategoryIndex';
 import { LayoutChatStyleImageView, Text } from '../../../../../common';
 import { NativeTextTree } from '../../../../../common/native-text/NativeTextTree';
 import { getCatalogGridMetrics, useCatalogActions, useCatalogData, useCatalogDisplayPreferences, useCatalogUiState } from '../../../../../hooks';
+import { useIsHandheld } from '../../../../../hooks/handheld/useHandheldLayout';
 import { useCatalogAdmin } from '../../../CatalogAdminContext';
 import { CatalogHeaderView } from '../../catalog-header/CatalogHeaderView';
 import { CatalogAddOnBadgeWidgetView } from '../widgets/CatalogAddOnBadgeWidgetView';
@@ -19,6 +20,7 @@ import { CatalogTotalPriceWidget } from '../widgets/CatalogTotalPriceWidget';
 import { CatalogViewProductWidgetView } from '../widgets/CatalogViewProductWidgetView';
 import { CatalogLayoutProps } from './CatalogLayout.types';
 import { CatalogLayoutCategoryIndexView } from './CatalogLayoutCategoryIndexView';
+import { HandheldCatalogLayoutDefaultView } from './HandheldCatalogLayoutDefaultView';
 
 export const CatalogLayoutDefaultView: FC<CatalogLayoutProps> = (props) => {
     const { page = null } = props;
@@ -26,8 +28,9 @@ export const CatalogLayoutDefaultView: FC<CatalogLayoutProps> = (props) => {
     const { currentType = CatalogType.NORMAL, activeNodes = null } = useCatalogUiState();
     const { activateNode = null } = useCatalogActions();
     const adminMode = useCatalogAdmin()?.adminMode ?? false;
-    const { density = 'standard', showTilePrices = true } = useCatalogDisplayPreferences();
+    const { density = 'standard', showTilePrices = true } = useCatalogDisplayPreferences('density', 'showTilePrices');
     const gridMetrics = getCatalogGridMetrics(density);
+    const isHandheld = useIsHandheld();
 
     const teaserText = page?.localization.getText(0) ?? '';
     const hasTeaserText = !!teaserText.replace(/<[^>]*>/g, '').trim();
@@ -43,6 +46,9 @@ export const CatalogLayoutDefaultView: FC<CatalogLayoutProps> = (props) => {
     if (!adminMode && page && isCatalogHeadingPage(page.offers?.length ?? 0, headingNode)) {
         return <CatalogLayoutCategoryIndexView node={headingNode} text={teaserText} onOpen={(node) => activateNode?.(node)} />;
     }
+
+    // Phone layout: the grid with the product panel under it (beside it on a phone held on its side), in the phone's own look.
+    if (isHandheld) return <HandheldCatalogLayoutDefaultView {...props} />;
 
     return (
         <NativeTextTree>
@@ -85,7 +91,7 @@ export const CatalogLayoutDefaultView: FC<CatalogLayoutProps> = (props) => {
                             {!!page?.localization.getImage(1) && (
                                 <img alt="" className="w-[70px] h-[70px] object-contain rounded shrink-0" src={page.localization.getImage(1)} />
                             )}
-                            {hasTeaserText && <Text className="text-[11px]! text-muted" dangerouslySetInnerHTML={{ __html: SanitizeHtml(teaserText) }} />}
+                            {hasTeaserText && <Text className="text-[11px]! text-muted" dangerouslySetInnerHTML={{ __html: SanitizeHotelHtml(teaserText) }} />}
                         </div>
                     )}
                 </div>

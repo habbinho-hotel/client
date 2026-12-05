@@ -71,6 +71,13 @@ export const mockEventDispatcher = {
     removeEventListener(type: string, handler: Listener) {
         listeners.get(type)?.delete(handler);
     },
+    // The renderer's EventDispatcher.subscribe (what useSyncExternalStore-based snapshot hooks use): registers the
+    // handler and returns the function that removes it, so a test that dispatches *_UPDATED sees the hook re-render.
+    subscribe(type: string, handler: Listener): () => void {
+        mockEventDispatcher.addEventListener(type, handler);
+
+        return () => mockEventDispatcher.removeEventListener(type, handler);
+    },
     dispatchEvent(event: { type: string }) {
         // Fire OctaneEvent listeners first, then MessageEvent listeners.
         const bucket = listeners.get(event.type);
@@ -144,6 +151,20 @@ export class RoomControllerLevel {
     static readonly GUILD_ADMIN = 3;
     static readonly ROOM_OWNER = 4;
     static readonly MODERATOR = 5;
+}
+
+// Mirrors `packages/api/src/ui/enums/AvatarExpressionEnum.ts` (the ordinals the room object stores).
+export class AvatarExpressionEnum {
+    static readonly NONE = new AvatarExpressionEnum(0);
+    static readonly WAVE = new AvatarExpressionEnum(1);
+    static readonly BLOW = new AvatarExpressionEnum(2);
+    static readonly LAUGH = new AvatarExpressionEnum(3);
+    static readonly CRY = new AvatarExpressionEnum(4);
+    static readonly IDLE = new AvatarExpressionEnum(5);
+    static readonly JUMP = new AvatarExpressionEnum(6);
+    static readonly RESPECT = new AvatarExpressionEnum(7);
+
+    constructor(public readonly ordinal: number) {}
 }
 
 // Mirrors the perk codes of `packages/communication/.../perk/common/PerkEnum.ts` that the client checks.
@@ -301,6 +322,7 @@ export class PurchaseOKMessageEvent extends MessageEvent {}
 export class PurchaseErrorMessageEvent extends MessageEvent {}
 export class PurchaseNotAllowedMessageEvent extends MessageEvent {}
 export class BonusRareInfoMessageEvent extends MessageEvent {}
+export class NotEnoughBalanceMessageEvent extends MessageEvent {}
 
 export const MessengerMessageType = {
     Habbicon: 4
@@ -349,6 +371,7 @@ export class AvatarEffectExpiredEvent extends MessageEvent {}
 export class AvatarEffectActivatedEvent extends MessageEvent {}
 export class AvatarEffectSelectedEvent extends MessageEvent {}
 export class IsFirstLoginOfDayEvent extends MessageEvent {}
+export class HotelSettingsEvent extends MessageEvent {}
 export class NavigatorOpenRoomCreatorEvent extends MessageEvent {}
 export class NavigatorSearchesEvent extends MessageEvent {}
 export class NavigatorSearchEvent extends MessageEvent {}
@@ -457,6 +480,40 @@ export class RoomEngineAreaHideStateEvent extends StubClass {
 
 export class RoomAreaSelectionManager extends StubClass {
     static readonly HIGHLIGHT_DARKEN = 'highlight_darken';
+    static readonly NOT_ACTIVE = 0;
+    static readonly NOT_SELECTING_AREA = 1;
+    static readonly AWAITING_MOUSE_DOWN = 2;
+    static readonly SELECTING = 3;
+}
+
+// The operations of the selected room object the handheld room input checks (placing / moving an item).
+export class RoomObjectOperationType {
+    static readonly OBJECT_UNDEFINED = 'OBJECT_UNDEFINED';
+    static readonly OBJECT_MOVE = 'OBJECT_MOVE';
+    static readonly OBJECT_MOVE_TO = 'OBJECT_MOVE_TO';
+    static readonly OBJECT_PLACE = 'OBJECT_PLACE';
+}
+
+// Generic plugin channel: the message event and the action composer, which keeps what it sends.
+export class PluginChannelMessageEvent extends StubClass {}
+export class PluginChannelActionComposer {
+    constructor(
+        public readonly channel: string,
+        public readonly payload: string
+    ) {}
+}
+
+// Bot dialogues in the bot menu: the page event and the two composers, which keep what they send.
+export class BotDialogueEvent extends StubClass {}
+export class BotDialogueOpenComposer {
+    constructor(public readonly botId: number) {}
+}
+export class BotDialogueChooseComposer {
+    constructor(
+        public readonly botId: number,
+        public readonly nonce: number,
+        public readonly index: number
+    ) {}
 }
 
 // Composers that keep their constructor arguments, so a test can read what was sent.
@@ -472,10 +529,61 @@ export class GetSecondsUntilMessageComposer {
 export class GuideSessionIsTypingMessageComposer {
     constructor(public readonly isTyping: boolean) {}
 }
+export class FurnitureWallMultiStateComposer {
+    constructor(
+        public readonly itemId: number,
+        public readonly state: number = 0
+    ) {}
+}
+export class FurnitureWallUpdateComposer {
+    constructor(
+        public readonly itemId: number,
+        public readonly location: string
+    ) {}
+}
+export class UpdateFurniturePositionComposer {
+    constructor(
+        public readonly itemId: number,
+        public readonly x: number,
+        public readonly y: number,
+        public readonly z: number,
+        public readonly direction: number
+    ) {}
+}
+export class WiredUserInspectMoveComposer {
+    constructor(
+        public readonly roomIndex: number,
+        public readonly x: number,
+        public readonly y: number,
+        public readonly direction: number
+    ) {}
+}
+export class WiredFurniRuntimeStateRequestComposer {
+    constructor(
+        public readonly itemId: number,
+        public readonly action: number,
+        public readonly key: string,
+        public readonly value: number = 0
+    ) {}
+}
 export class FurnitureMultiStateComposer {
     constructor(
         public readonly itemId: number,
         public readonly state: number = 0
+    ) {}
+}
+
+export class RoomEngineUseProductEvent {
+    static readonly USE_PRODUCT_FROM_ROOM = 'REUPE_USE_PRODUCT_FROM_ROOM';
+    static readonly USE_PRODUCT_FROM_INVENTORY = 'REUPE_USE_PRODUCT_FROM_INVENTORY';
+
+    constructor(
+        public readonly type: string,
+        public readonly roomId: number,
+        public readonly objectId: number,
+        public readonly category: number,
+        public readonly inventoryStripId: number = -1,
+        public readonly furnitureTypeId: number = -1
     ) {}
 }
 
@@ -1153,6 +1261,11 @@ export class MysteryBoxKeysUpdateEvent extends StubClass {
     public static MYSTERY_BOX_KEYS_UPDATE = 'mbke_update';
 }
 export class WiredMenuErrorEvent extends StubClass {}
+export class WiredUserPermanentVariablesListEvent extends StubClass {}
+export class WiredPermanentVariableResultEvent extends StubClass {}
+export class WiredPermanentVariablesRequestComposer extends RecordingComposer {}
+export class WiredPermanentVariableSetComposer extends RecordingComposer {}
+export class WiredVariableDeleteAllHoldersComposer extends RecordingComposer {}
 export class WiredMenuErrorParser extends StubClass {
     public static NOT_VARIABLE_OWNER = 7;
 }
@@ -1317,6 +1430,21 @@ export class RecycleItemsEntry {
     constructor(public readonly itemId: number) {}
 }
 export class RecycleItemsMessageComposer extends RecordingComposer {}
+// The wired chest transaction log (the chest window's log and the chests tab of the wired menu).
+export const CHEST_TRANSACTION_METHOD_MANUAL = 0;
+export const CHEST_TRANSACTION_METHOD_WIRED = 1;
+export const CHEST_TRANSACTION_METHOD_CONTRACT_PAYMENT = 2;
+export const CHEST_TRANSACTION_METHOD_CONTRACT_REWARD = 3;
+export const CHEST_TRANSACTION_METHOD_CONTRACT_TRADE = 4;
+export const CHEST_LOG_LIST_CHEST = 0;
+export const CHEST_LOG_LIST_ROOM = 1;
+export const CHEST_LOG_FILTER_ALL = 0;
+export const CHEST_LOG_FILTER_CURRENCY = 1;
+export const CHEST_LOG_FILTER_FURNI = 2;
+export class WiredChestRoomLogsComposer extends RecordingComposer {}
+export class WiredChestRoomLogsEvent extends MessageEvent {}
+export class WiredChestTransactionDetailsComposer extends RecordingComposer {}
+export class WiredChestTransactionDetailsEvent extends MessageEvent {}
 export class GetRecyclerPrizesMessageComposer extends RecordingComposer {}
 export class RecyclerPrizesMessageEvent extends MessageEvent {}
 export class RecyclerPrizeLevel extends StubClass {}

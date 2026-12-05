@@ -12,6 +12,8 @@ import { IRoomData, LocalizeText, SendMessageComposer } from '../../../../api';
 import { BaseButton, Button, Column, Flex, Grid, Text, UserProfileIconView } from '../../../../common';
 import { NativeTextTree } from '../../../../common/native-text/NativeTextTree';
 import { useFriends, useMessageEvent } from '../../../../hooks';
+import { useIsHandheld } from '../../../../hooks/handheld/useHandheldLayout';
+import { HandheldRoomSettingsRightsView } from './HandheldRoomSettingsTabs';
 import { NavigatorRoomSettingsSectionView } from './NavigatorRoomSettingsSectionView';
 
 interface NavigatorRoomSettingsTabViewProps {
@@ -26,8 +28,9 @@ const STAFF_CHAT_NAME = 'Staff Chat';
 export const NavigatorRoomSettingsRightsTabView: FC<NavigatorRoomSettingsTabViewProps> = (props) => {
     const { roomData = null } = props;
     const [usersWithRights, setUsersWithRights] = useState<Map<number, string>>(new Map());
-    const { onlineFriends = [], offlineFriends = [] } = useFriends();
+    const { onlineFriends = [], offlineFriends = [] } = useFriends('onlineFriends', 'offlineFriends');
     const pendingActionsRef = useRef<Set<string>>(new Set());
+    const isHandheld = useIsHandheld();
 
     const guardedSend = (key: string, composer: any) => {
         if (pendingActionsRef.current.has(key)) return;
@@ -102,6 +105,19 @@ export const NavigatorRoomSettingsRightsTabView: FC<NavigatorRoomSettingsTabView
         SendMessageComposer(new RoomUsersWithRightsComposer(roomData.roomId));
     }, [roomData]);
 
+    if (isHandheld) {
+        return (
+            <HandheldRoomSettingsRightsView
+                friendsTotal={allFriends.length}
+                friendsWithoutRights={friendsWithoutRights}
+                usersWithRights={Array.from(filteredUsersWithRights.entries())}
+                onClearRights={() => roomData && guardedSend('removeAll', new RemoveAllRightsMessageComposer(roomData.roomId))}
+                onGiveRights={(id) => guardedSend(`give_${id}`, new RoomGiveRightsComposer(id))}
+                onTakeRights={(id) => guardedSend(`take_${id}`, new RoomTakeRightsComposer(id))}
+            />
+        );
+    }
+
     return (
         <NativeTextTree>
             <Grid>
@@ -133,7 +149,6 @@ export const NavigatorRoomSettingsRightsTabView: FC<NavigatorRoomSettingsTabView
                         <Button
                             classNames={['octane-room-settings-clear-rights']}
                             variant="secondary"
-                            disabled={!filteredUsersWithRights.size}
                             onClick={() => roomData && guardedSend('removeAll', new RemoveAllRightsMessageComposer(roomData.roomId))}
                         >
                             {LocalizeText('navigator.flatctrls.clear')}
