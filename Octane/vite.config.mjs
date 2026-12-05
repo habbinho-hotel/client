@@ -1,6 +1,6 @@
 import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync, statSync } from 'fs';
 import { resolve } from 'path';
 import { defineConfig } from 'vite';
 import sirv from 'sirv';
@@ -32,7 +32,23 @@ const octaneAssetsServer = () => ({
     {
         if(gamedataRoot)
         {
-            server.middlewares.use('/gamedata', sirv(resolve(gamedataRoot), { dev: true, etag: true, maxAge: 0 }));
+            const gamedataDirectory = resolve(gamedataRoot);
+
+            if(!statSync(gamedataDirectory, { throwIfNoEntry: false })?.isDirectory())
+            {
+                throw new Error(`OCTANE_GAMEDATA_DIR must point to a gamedata directory: ${ gamedataDirectory }`);
+            }
+
+            const serveGamedata = sirv(gamedataDirectory, { dev: true, etag: true, maxAge: 0 });
+
+            server.middlewares.use('/gamedata', (request, response) =>
+            {
+                // A missing bundle must not reach Vite's index.html fallback.
+                serveGamedata(request, response, () => {
+                    response.statusCode = 404;
+                    response.end();
+                });
+            });
         }
 
         if(existsSync(octaneAssetsRoot))

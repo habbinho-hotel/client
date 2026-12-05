@@ -14,7 +14,7 @@ corepack enable
 (cd Octane && yarn install --immutable)
 ```
 
-Com o Polaris acessível pelo edge do stack em `localhost:8080`, renderize as configurações locais e inicie o Vite.
+Com o Polaris acessível pelo edge do stack em `localhost:8080`, defina `GAMEDATA_DIR` com o caminho absoluto do mesmo pack montado no container. Renderize as configurações locais e inicie o Vite.
 
 ```sh
 OCTANE_CONF_DIR="$PWD/Octane/public/configuration" \
@@ -24,12 +24,14 @@ OCTANE_CONF_DIR="$PWD/Octane/public/configuration" \
   sh docker/client/entrypoint.sh --config-only
 
 cd Octane
-OCTANE_GAMEDATA_DIR=/caminho/do/pack-revisado \
+OCTANE_GAMEDATA_DIR="${GAMEDATA_DIR:?defina o caminho do pack do stack}" \
   AUTH_PROXY_TARGET=http://127.0.0.1:8080 \
   yarn start --host 127.0.0.1
 ```
 
 O Vite carrega o código do renderer irmão, serve o pack fora da árvore observada e encaminha `/api` para o stack. O navegador abre o WebSocket pela rota `/ws` do edge. O gerador preserva arquivos locais existentes. Se mudar de porta ou host, ajuste as URLs nos arquivos já gerados.
+
+No Compose legado, use a pasta `gamedata/` montada pelo Docker. A API e o WebSocket vão direto ao Polaris. Com as portas padrão, use `AUTH_PROXY_TARGET=http://127.0.0.1:2096` e `PUBLIC_WS_URL=ws://localhost:2096/ws`.
 
 Para validar uma mudança, rode `yarn compile:fast` e `yarn test` em `Octane-Renderer/`, e `yarn typecheck`, `yarn test` e `yarn build` em `Octane/`. A CI na raiz executa esse fluxo. O [guia Docker legado](docs/legacy-docker.md) fica como referência durante a migração.
 
