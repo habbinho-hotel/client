@@ -64,14 +64,13 @@ echo "[3/7] Setting up gamedata assets..."
 # Create directory structure
 mkdir -p gamedata/images gamedata/c_images/groupbadge/badgeparts
 
-# Copy from Polar emulator (base assets)
-echo "  [copy] Assets from Polar emulator..."
-cp -rn polaris-emulator/Assets/images/.     gamedata/images/ 2> >(grep -v 'non-portable' >&2 || true)
-cp -rn polaris-emulator/Assets/badgeparts/. gamedata/c_images/groupbadge/badgeparts/ 2> >(grep -v 'non-portable' >&2 || true)
-
-# Copy additional folders expected by Octane client
-for folder in additions events furniextras navigator reception rules wallet; do
-  cp -rn polaris-emulator/Assets/images/$folder/     gamedata/images/$folder/ 2> >(grep -v 'non-portable' >&2 || true)
+# Reaproveita o gamedata local ou instala arquivos de um pack externo.
+gamedata_source="${GAMEDATA_DIR:-gamedata}"
+for folder in images c_images/groupbadge/badgeparts; do
+  source_folder="$gamedata_source/$folder"
+  if [[ ! $source_folder -ef gamedata/$folder ]]; then
+    cp -rn -- "$source_folder/." "gamedata/$folder/" 2> >(grep -v 'non-portable' >&2 || true)
+  fi
 done
 
 # === NITRO-ASSETS INTEGRATION ===
@@ -92,7 +91,7 @@ else
   if git clone --depth 1 https://github.com/sphynxkitten/nitro-assets.git "$NITRO_ASSETS_DIR" 2>/dev/null; then
     echo "  [nitro-assets] Repositório baixado com sucesso!"
   else
-    echo "  [nitro-assets] Não foi possível baixar - usando assets do Polar emulator"
+    echo "  [nitro-assets] Não foi possível baixar o pack Nitro"
     NITRO_ASSETS_DIR=""
   fi
 fi
@@ -180,14 +179,7 @@ if [ -n "$NITRO_ASSETS_DIR" ] && [ -d "$NITRO_ASSETS_DIR" ]; then
 
   echo "  [nitro-assets] Conjunto completo integrado com sucesso!"
 else
-  echo "  [nitro-assets] Usando assets do Polar emulator como fallback"
-  echo "  [copy] Assets from Polar emulator..."
-  cp -rn polaris-emulator/Assets/images/.     gamedata/images/ 2> >(grep -v 'non-portable' >&2 || true)
-  cp -rn polaris-emulator/Assets/badgeparts/. gamedata/c_images/groupbadge/badgeparts/ 2> >(grep -v 'non-portable' >&2 || true)
-
-  for folder in additions events furniextras navigator reception rules wallet; do
-    cp -rn polaris-emulator/Assets/images/$folder/     gamedata/images/$folder/ 2> >(grep -v 'non-portable' >&2 || true)
-  done
+  echo "  [nitro-assets] Importação indisponível. Usando os arquivos já instalados em gamedata/."
 fi
 
 # === HABBOASSETS.COM API MERGE ===

@@ -17,8 +17,7 @@
 │   └── client/entrypoint.sh   # Generates Octane config JSONs
 ├── polaris-emulator/     # Cloned by setup.sh (Git repo)
 │   ├── config example/    # config.ini.example (template)
-│   ├── Emulator/          # Maven module with JAR source
-│   └── Assets/            # Basic game assets (images, badgeparts)
+│   └── Emulator/          # Maven module with JAR source
 ├── Octane/               # Cloned by setup.sh (Git repo)
 │   ├── package.json
 │   ├── vite.config.mjs
@@ -264,7 +263,7 @@ open http://localhost:8080
 **First-time flow:**
 1. `setup.sh` clones `polaris-emulator`, `Octane`, `Octane-Renderer` to the project root
 2. Creates `.env` with random DB passwords
-3. Copies basic assets from `polaris-emulator/Assets/` into `gamedata/`
+3. Uses the local `gamedata/` or copies images and group badge parts from `GAMEDATA_DIR`
 4. `docker compose build` compiles the Polaris JAR and the Octane build
 5. `docker compose up -d` starts all services
 6. Polaris startup:
@@ -298,8 +297,8 @@ The `gamedata/` folder is the critical piece. Here's what goes where:
 | `room/` | `.json` room definitions | All-in-1 Converter → `Assets/room/` |
 | `icons/` | `.png` icons (catalog) | All-in-1 Converter → `Assets/icons/` |
 | `sounds/` | `.mp3` sounds | All-in-1 Converter → `Assets/sounds/` |
-| `c_images/` | Group badge parts `.png` | From `polaris-emulator/Assets/badgeparts/` (setup.sh copies these) |
-| `images/` | Catalog images `.png` | From `polaris-emulator/Assets/images/` (setup.sh copies these) |
+| `c_images/groupbadge/badgeparts/` | Group badge parts `.png` | Gamedata |
+| `images/` | Game images `.png` | Gamedata |
 
 ### How to get the assets:
 
@@ -321,9 +320,7 @@ The `gamedata/` folder is the critical piece. Here's what goes where:
 The `setup.sh` already copies the basic images and badgeparts that come in the Polaris Emulator repo:
 
 ```bash
-# These are copied automatically by setup.sh:
-cp -rn polaris-emulator/Assets/images/     gamedata/images/
-cp -rn polaris-emulator/Assets/badgeparts/ gamedata/c_images/groupbadge/badgeparts/
+GAMEDATA_DIR=/path/to/gamedata ./setup.sh
 ```
 
 You'll need to add the rest (config JSONs, .hab bundles, catalog assets) yourself via one of the methods above.

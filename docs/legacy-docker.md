@@ -18,7 +18,7 @@ Abra `http://localhost:8080`. Na primeira subida o Polaris cria o schema sozinho
 
 ## Assets (obrigatório para o cliente carregar)
 
-O cliente busca tudo em `http://localhost:8080/gamedata/`, que é a pasta `./gamedata`. O `setup.sh` já coloca o pouco que vem no repositório do Polaris. O resto você gera/baixa com o [All-in-1 Converter](https://github.com/duckietm/all-in-1-converter) (ou **Assets → Habbo assets** no All-in-1 Manager) e copia para cá:
+O cliente busca os arquivos de `./gamedata/` em `http://localhost:8080/gamedata/`. O `setup.sh` reaproveita essa pasta. Se você indicar um diretório em `GAMEDATA_DIR`, o script copia de lá as imagens e peças de emblemas para `./gamedata/`, preservando os arquivos que já existem. Você também pode importar arquivos com o [All-in-1 Converter](https://github.com/duckietm/all-in-1-converter) e copiá-los para essa pasta.
 
 | Pasta em `gamedata/` | Conteúdo |
 |---|---|
