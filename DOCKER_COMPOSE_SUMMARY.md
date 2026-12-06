@@ -317,7 +317,7 @@ The `gamedata/` folder is the critical piece. Here's what goes where:
 
 ### Minimal gamedata (already prepared by setup.sh):
 
-The `setup.sh` already copies the basic images and badgeparts that come in the Polaris Emulator repo:
+`setup.sh` can copy the images and group badge parts from an existing gamedata directory.
 
 ```bash
 GAMEDATA_DIR=/path/to/gamedata ./setup.sh
