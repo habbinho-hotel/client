@@ -8,8 +8,8 @@ CONF="${OCTANE_CONF_DIR:-/usr/share/nginx/html/configuration}"
 
 # Valores sem barra final (usados como estão no client-mode.json)
 U_RAW="${PUBLIC_URL:-http://localhost:8080}"; U_RAW="${U_RAW%/}"
-W_RAW="${PUBLIC_WS_URL:-ws://localhost:2096}"; W_RAW="${W_RAW%/}"
-A_RAW="${PUBLIC_API_URL:-http://localhost:2096}"; A_RAW="${A_RAW%/}"
+W_RAW="${PUBLIC_WS_URL:-ws${U_RAW#http}/ws}"; W_RAW="${W_RAW%/}"
+A_RAW="${PUBLIC_API_URL:-$U_RAW}"; A_RAW="${A_RAW%/}"
 
 # Versões escapadas para o lado direito do sed (\ / & |)
 esc() { printf '%s' "$1" | sed 's/[\\/&|]/\\&/g'; }

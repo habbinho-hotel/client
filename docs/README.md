@@ -3,6 +3,7 @@
 ## Desenvolvimento
 
 - [Setup e validação](../README.md#desenvolvimento) e [instruções para agentes](../AGENTS.md)
+- [Pack de gamedata](https://github.com/habbinho-hotel/gamedata) e [stack do hotel](https://github.com/habbinho-hotel/hotel)
 - [Arquitetura da UI](../Octane/docs/ARCHITECTURE.md) e [guia de eventos e pacotes do Renderer](../Octane-Renderer/CLAUDE.md)
 - [Testes E2E com Polaris](../Octane-Renderer/packages/communication/src/e2e/README.md)
 
@@ -16,4 +17,3 @@
 ## Histórico e upstream
 
 - Specs e planos registram o desenho original. Consulte os links no topo de cada documento para localizar a implementação atual. [Specs da UI](../Octane/docs/superpowers/specs/) · [Planos da UI](../Octane/docs/superpowers/plans/) · [Specs do Renderer](../Octane-Renderer/docs/superpowers/specs/) · [Planos do Renderer](../Octane-Renderer/docs/superpowers/plans/)
-- O [Compose legado](legacy-docker.md) e o [setup direto do Octane](../Octane/docs/local-development-setup.en.md) descrevem fluxos anteriores e de upstream.

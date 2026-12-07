@@ -1,6 +1,6 @@
 # Habbinho Client
 
-O client web reúne `Octane/` (interface React) e `Octane-Renderer/` (SDK e protocolo). Para subir o hotel, comece pelo [hotel-stack](https://github.com/habbinho-hotel/hotel-stack). O stack monta o pack de gamedata em runtime. O `gamedata/` histórico deste repositório fica fora da imagem.
+O client web reúne `Octane/` (interface React) e `Octane-Renderer/` (SDK e protocolo). O stack do hotel monta em runtime o pack mantido no repositório de gamedata. [Stack do hotel](https://github.com/habbinho-hotel/hotel) · [Gamedata](https://github.com/habbinho-hotel/gamedata)
 
 O [índice da documentação](docs/README.md) reúne arquitetura, contratos, testes E2E e decisões de design. As instruções para agentes ficam em [AGENTS.md](AGENTS.md).
 
@@ -14,7 +14,16 @@ corepack enable
 (cd Octane && yarn install --immutable)
 ```
 
-Com o Polaris acessível pelo edge do stack em `localhost:8080`, defina `GAMEDATA_DIR` com o caminho absoluto do mesmo pack montado no container. Renderize as configurações locais e inicie o Vite.
+Para desenvolver com as fontes, mantenha `hotel/`, `client/`, `emulator/` e `gamedata/` em diretórios irmãos. Na raiz do client, clone o repositório de gamedata e exporte o caminho do pack.
+
+```sh
+git clone https://github.com/habbinho-hotel/gamedata.git ../gamedata
+export GAMEDATA_DIR="$(cd ../gamedata && pwd)"
+```
+
+Com `GAMEDATA_DIR` exportado, suba o stack com `make local` na raiz de `hotel/`. Se estiver usando um pack de release, defina `GAMEDATA_DIR` com o caminho absoluto do mesmo pack extraído e montado pelo stack. [Instruções do stack](https://github.com/habbinho-hotel/hotel#trabalhar-nas-fontes)
+
+Com o stack em `localhost:8080`, renderize as configurações locais e inicie o Vite na raiz do client.
 
 ```sh
 OCTANE_CONF_DIR="$PWD/Octane/public/configuration" \
@@ -29,11 +38,9 @@ OCTANE_GAMEDATA_DIR="${GAMEDATA_DIR:?defina o caminho do pack do stack}" \
   yarn start --host 127.0.0.1
 ```
 
-O Vite carrega o código do renderer irmão, serve o pack fora da árvore observada e encaminha `/api`, `/profile-images` e `/nitro-sec` para o stack. O navegador abre o WebSocket pela rota `/ws` do edge. Em diretório novo, o gerador cria `configuration/config.jsonc` e os quatro arquivos que ele lista em `configuration/config/`. Arquivos locais existentes, inclusive a configuração legada, são preservados. Se mudar de porta ou host, ajuste as URLs nos arquivos já gerados. Para converter a configuração legada, rode `yarn config:split` em `Octane/`.
+O Vite carrega o código do renderer irmão, serve o pack fora da árvore observada e encaminha `/api`, `/profile-images` e `/nitro-sec` para o stack. O navegador abre o WebSocket pela rota `/ws` do edge. Em diretório novo, o gerador cria `configuration/config.jsonc` e os quatro arquivos que ele lista em `configuration/config/`. Arquivos locais existentes são preservados. Se mudar de porta ou host, ajuste as URLs nos arquivos já gerados.
 
-No Compose legado, use a pasta `gamedata/` montada pelo Docker. A API e o WebSocket vão direto ao Polaris. Com as portas padrão, use `AUTH_PROXY_TARGET=http://127.0.0.1:2096` e `PUBLIC_WS_URL=ws://localhost:2096/ws`.
-
-Para validar uma mudança, rode `yarn compile:fast` e `yarn test` em `Octane-Renderer/`, e `yarn typecheck`, `yarn test` e `yarn build` em `Octane/`. A CI na raiz executa esse fluxo. O [guia Docker legado](docs/legacy-docker.md) fica como referência durante a migração.
+Para validar uma mudança, rode `yarn compile:fast` e `yarn test` em `Octane-Renderer/`, e `yarn typecheck`, `yarn test` e `yarn build` em `Octane/`. A CI na raiz executa esse fluxo.
 
 ### Depurar com o Playwright MCP
 
@@ -56,7 +63,7 @@ git subtree pull --prefix=Octane-Renderer https://github.com/duckietm/Octane-Ren
 
 ## Imagem
 
-Da raiz, `docker build -t habbinho/client:local .` produz a imagem nginx na porta 80. Configure `PUBLIC_URL`, `PUBLIC_API_URL` e `PUBLIC_WS_URL` em runtime. Monte o pack em `/usr/share/nginx/gamedata`. Use a URL base da API sem acrescentar `/api`.
+Da raiz, `docker build -t habbinho/client:local .` produz a imagem nginx na porta 80. Configure `PUBLIC_URL` com a URL do edge. Por padrão, a API usa essa URL como base e o WebSocket usa a rota `/ws` do mesmo host. Para sobrescrever esses valores em runtime, defina `PUBLIC_API_URL` e `PUBLIC_WS_URL`. Monte o pack em `/usr/share/nginx/gamedata`.
 
 O workflow `Client` pode publicar no GHCR em `linux/amd64` e `linux/arm64`. Revise as licenças dos assets embarcados e a disponibilidade do código-fonte correspondente antes de despachar manualmente uma tag `image-vX.Y.Z` com `publish_image=true`. Promova o digest do índice multiarch em um PR no stack.
 
